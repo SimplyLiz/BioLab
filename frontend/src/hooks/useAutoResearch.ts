@@ -6,7 +6,7 @@ import type { GenomeGene } from "../types";
 
 const API = `${location.protocol}//${location.host}/api/v1/genes`;
 
-interface ResearchQueueItem {
+export interface ResearchQueueItem {
   locus_tag: string;
   gene_name: string | null;
   product: string | null;
@@ -14,40 +14,47 @@ interface ResearchQueueItem {
   priority: number;
 }
 
-interface AutoResearchState {
-  /** Whether the auto-research loop is actively analyzing genes */
-  autoResearchActive: boolean;
-  /** The gene currently being analyzed */
-  currentGene: string | null;
-  /** How many genes have been completed so far */
-  completed: number;
-  /** Total number of genes queued for research */
-  totalQueued: number;
-  /** Progress fraction 0–1 */
-  progress: number;
-  /** Whether we're in the initial hydration/pipeline phase */
+export interface ResearchManagerState {
+  // Kept from original
   hydrating: boolean;
-  /** Whether the search UI should be shown (collapsed by default once genome loads) */
   showSearch: boolean;
   toggleSearch: () => void;
+  // Queue
+  queue: ResearchQueueItem[];
+  totalQueued: number;
+  queueLoading: boolean;
+  refetchQueue: () => Promise<void>;
+  // Batch
+  batchActive: boolean;
+  batchCurrentGene: string | null;
+  batchCompleted: number;
+  batchTotal: number;
+  batchProgress: number;
+  startBatchResearch: () => void;
+  stopBatchResearch: () => void;
+  // Single gene
+  researchSingleGene: (locusTag: string) => void;
 }
 
-export function useAutoResearch(): AutoResearchState {
-  const { genome, isAnalyzing, handleEvent, geneAnalysisStatus, selectedGene } =
+export function useResearchManager(): ResearchManagerState {
+  const { genome, isAnalyzing, handleEvent, geneAnalysisStatus } =
     useGeneStore();
   const { analyze: triggerPipeline } = usePipeline();
   const { analyzeGene } = useGeneAnalysis();
 
   const [hydrating, setHydrating] = useState(true);
   const [showSearch, setShowSearch] = useState(false);
-  const [autoResearchActive, setAutoResearchActive] = useState(false);
-  const [currentGene, setCurrentGene] = useState<string | null>(null);
-  const [completed, setCompleted] = useState(0);
-  const [totalQueued, setTotalQueued] = useState(0);
   const [queue, setQueue] = useState<ResearchQueueItem[]>([]);
+  const [queueLoading, setQueueLoading] = useState(false);
 
-  // Refs for tracking the sequential loop
-  const queueIndexRef = useRef(0);
+  // Batch state
+  const [batchActive, setBatchActive] = useState(false);
+  const [batchCurrentGene, setBatchCurrentGene] = useState<string | null>(null);
+  const [batchCompleted, setBatchCompleted] = useState(0);
+  const [batchTotal, setBatchTotal] = useState(0);
+
+  const batchQueueRef = useRef<ResearchQueueItem[]>([]);
+  const batchIndexRef = useRef(0);
   const loopActiveRef = useRef(false);
   const hasInitRef = useRef(false);
 
@@ -69,11 +76,9 @@ export function useAutoResearch(): AutoResearchState {
         const status = await res.json();
 
         if (status.has_genome) {
-          // DB has genes — hydrate
           const hydRes = await fetch(`${API}/genome/hydrate`);
           if (hydRes.ok) {
             const genomeData = await hydRes.json();
-            // Inject as synthetic genome_ingest event
             handleEvent({
               stage: "genome_ingest",
               status: "completed",
@@ -84,7 +89,6 @@ export function useAutoResearch(): AutoResearchState {
           }
           setHydrating(false);
         } else {
-          // No genes in DB — auto-trigger the pipeline
           setHydrating(false);
           triggerPipeline("JCVI-syn3.0");
         }
@@ -96,111 +100,136 @@ export function useAutoResearch(): AutoResearchState {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Phase 2: Fetch research queue once genome is loaded ────────
-  useEffect(() => {
-    if (!genome || isAnalyzing || autoResearchActive || loopActiveRef.current) return;
-
-    (async () => {
-      try {
-        const res = await fetch(`${API}/research/queue?limit=50`);
-        if (!res.ok) return;
-        const items: ResearchQueueItem[] = await res.json();
-        if (items.length === 0) return;
-
-        setQueue(items);
-        setTotalQueued(items.length);
-        setCompleted(0);
-        queueIndexRef.current = 0;
-        setAutoResearchActive(true);
-        loopActiveRef.current = true;
-      } catch {
-        // Silently skip if queue fetch fails
-      }
-    })();
-  }, [genome, isAnalyzing]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ── Phase 3: Sequential gene processing loop ───────────────────
-  useEffect(() => {
-    if (!autoResearchActive || !loopActiveRef.current) return;
+  const fetchQueue = useCallback(async () => {
     if (!genome) return;
-
-    // Don't start a new analysis while one is running or user is interacting
-    if (
-      geneAnalysisStatus === "running" ||
-      selectedGene !== null
-    ) {
-      return;
+    setQueueLoading(true);
+    try {
+      const res = await fetch(`${API}/research/queue?limit=50`);
+      if (!res.ok) return;
+      const items: ResearchQueueItem[] = await res.json();
+      setQueue(items);
+    } catch {
+      // Silently skip if queue fetch fails
+    } finally {
+      setQueueLoading(false);
     }
+  }, [genome]);
 
-    const idx = queueIndexRef.current;
+  useEffect(() => {
+    if (!genome || isAnalyzing) return;
+    fetchQueue();
+  }, [genome, isAnalyzing, fetchQueue]);
 
-    // Check if the previous analysis completed/failed — advance
-    if (currentGene && (geneAnalysisStatus === "completed" || geneAnalysisStatus === "failed")) {
+  const refetchQueue = useCallback(async () => {
+    await fetchQueue();
+  }, [fetchQueue]);
+
+  // ── Batch research functions ───────────────────────────────────
+
+  const startBatchResearch = useCallback(() => {
+    if (batchActive || queue.length === 0 || !genome) return;
+    batchQueueRef.current = [...queue];
+    batchIndexRef.current = 0;
+    loopActiveRef.current = true;
+    setBatchActive(true);
+    setBatchCompleted(0);
+    setBatchTotal(queue.length);
+    setBatchCurrentGene(null);
+  }, [batchActive, queue, genome]);
+
+  const stopBatchResearch = useCallback(() => {
+    setBatchActive(false);
+    loopActiveRef.current = false;
+    setBatchCurrentGene(null);
+  }, []);
+
+  // Batch sequential loop — drives analysis one gene at a time
+  useEffect(() => {
+    if (!batchActive || !loopActiveRef.current || !genome) return;
+
+    // Don't start a new analysis while one is running
+    if (geneAnalysisStatus === "running") return;
+
+    const idx = batchIndexRef.current;
+    const batchQueue = batchQueueRef.current;
+
+    // Previous gene completed/failed — advance
+    if (batchCurrentGene && (geneAnalysisStatus === "completed" || geneAnalysisStatus === "failed")) {
       const nextIdx = idx + 1;
-      if (nextIdx >= queue.length) {
+      if (nextIdx >= batchQueue.length) {
         // All done
-        setAutoResearchActive(false);
+        setBatchActive(false);
         loopActiveRef.current = false;
-        setCurrentGene(null);
-        setCompleted(queue.length);
+        setBatchCurrentGene(null);
+        setBatchCompleted(batchQueue.length);
         return;
       }
-      queueIndexRef.current = nextIdx;
-      setCompleted(idx + 1);
-      // Delay before next gene
-      const timer = setTimeout(() => {
-        launchNext(nextIdx);
-      }, 2000);
+      batchIndexRef.current = nextIdx;
+      setBatchCompleted(idx + 1);
+      const timer = setTimeout(() => launchNext(nextIdx), 2000);
       return () => clearTimeout(timer);
     }
 
-    // First launch or recovering from no currentGene
-    if (!currentGene && queue.length > 0) {
+    // First launch
+    if (!batchCurrentGene && batchQueue.length > 0) {
       launchNext(idx);
     }
 
     function launchNext(i: number) {
-      const item = queue[i];
+      const item = batchQueue[i];
       if (!item) return;
 
-      // Find the gene in the genome's gene list
       const genomeGene = genome!.genes.find(
         (g: GenomeGene) => g.locus_tag === item.locus_tag
       );
       if (!genomeGene || !genomeGene.protein_sequence) {
         // Skip genes without protein sequence
-        queueIndexRef.current = i + 1;
-        setCompleted((c) => c + 1);
-        if (i + 1 >= queue.length) {
-          setAutoResearchActive(false);
+        batchIndexRef.current = i + 1;
+        setBatchCompleted((c) => c + 1);
+        if (i + 1 >= batchQueue.length) {
+          setBatchActive(false);
           loopActiveRef.current = false;
-          setCurrentGene(null);
+          setBatchCurrentGene(null);
         }
         return;
       }
 
-      setCurrentGene(item.locus_tag);
+      setBatchCurrentGene(item.locus_tag);
       analyzeGene(genomeGene);
     }
-  }, [
-    autoResearchActive,
-    genome,
-    geneAnalysisStatus,
-    currentGene,
-    queue,
-    selectedGene,
-    analyzeGene,
-  ]);
+  }, [batchActive, genome, geneAnalysisStatus, batchCurrentGene, analyzeGene]);
 
-  const progress = totalQueued > 0 ? completed / totalQueued : 0;
+  // ── Single gene research ───────────────────────────────────────
+
+  const researchSingleGene = useCallback(
+    (locusTag: string) => {
+      if (batchActive || !genome) return;
+      const genomeGene = genome.genes.find(
+        (g: GenomeGene) => g.locus_tag === locusTag
+      );
+      if (!genomeGene || !genomeGene.protein_sequence) return;
+      analyzeGene(genomeGene);
+    },
+    [batchActive, genome, analyzeGene]
+  );
+
+  const batchProgress = batchTotal > 0 ? batchCompleted / batchTotal : 0;
 
   return {
-    autoResearchActive,
-    currentGene,
-    completed,
-    totalQueued,
-    progress,
     hydrating,
     showSearch,
     toggleSearch,
+    queue,
+    totalQueued: queue.length,
+    queueLoading,
+    refetchQueue,
+    batchActive,
+    batchCurrentGene,
+    batchCompleted,
+    batchTotal,
+    batchProgress,
+    startBatchResearch,
+    stopBatchResearch,
+    researchSingleGene,
   };
 }
