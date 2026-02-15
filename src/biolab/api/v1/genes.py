@@ -14,7 +14,8 @@ from biolab.api.v1.schemas import (
     DisagreementPairOut,
     DisagreementResponse,
     EvidenceOut,
-    GeneListItem, GeneDetail, GeneDossier, GraduateRequest, HypothesisDetail, ImportResult,
+    GeneListItem, GeneDetail, GeneDossier, GenomeStatusResponse, GraduateRequest, HypothesisDetail, ImportResult,
+    ResearchQueueItem,
     ResearchStatus,
     ResearchSummary,
 )
@@ -23,6 +24,159 @@ from biolab.exceptions import HypothesisNotFoundError
 from biolab.services import gene_service, hypothesis_service, import_service
 
 router = APIRouter(prefix="/genes", tags=["genes"])
+
+
+# ── Genome hydration endpoints (must precede /{gene_id} routes) ───────
+
+
+@router.get("/genome/status", response_model=GenomeStatusResponse)
+def genome_status(db: Session = Depends(get_db)):
+    """Quick check: does the DB have genes?"""
+    count = db.query(Gene).count()
+    return GenomeStatusResponse(has_genome=count > 0, gene_count=count)
+
+
+@router.get("/genome/hydrate")
+def genome_hydrate(db: Session = Depends(get_db)):
+    """Reconstruct a full GenomeRecord from DB rows.
+
+    Rebuilds the same shape the pipeline produces so the frontend
+    can hydrate without re-running genome_ingest.
+    """
+    from biolab.models import FunctionalCategory, GenomeGene, GenomeRecord
+    from biolab.services.genbank import _classify_gene, CATEGORY_COLORS
+    from biolab.services.prior_knowledge import lookup
+    from biolab.db.models.hypothesis import Hypothesis
+
+    genes = db.query(Gene).order_by(Gene.start).all()
+    if not genes:
+        raise HTTPException(status_code=404, detail="No genes in database")
+
+    # Pre-load best hypothesis per gene (single query)
+    hyp_rows = (
+        db.query(Hypothesis)
+        .filter(Hypothesis.gene_id.isnot(None))
+        .order_by(Hypothesis.confidence_score.desc())
+        .all()
+    )
+    best_hyp: dict[int, Hypothesis] = {}
+    for h in hyp_rows:
+        if h.gene_id not in best_hyp:
+            best_hyp[h.gene_id] = h
+
+    genome_genes: list[GenomeGene] = []
+    for g in genes:
+        # 1. Graduated → green
+        if g.graduated_at is not None:
+            category = FunctionalCategory.PREDICTED
+            color = "#34d399"
+            source = "genelife"
+        # 2. Has hypothesis from analysis pipeline → classify from predicted function
+        elif g.gene_id in best_hyp:
+            hyp = best_hyp[g.gene_id]
+            proposed_fn = gene_service.extract_proposed_function(hyp)
+            category, _ = _classify_gene(proposed_fn, g.name or "")
+            if category == FunctionalCategory.UNKNOWN:
+                category = FunctionalCategory.PREDICTED
+            color = CATEGORY_COLORS.get(category, "#fb923c")
+            source = "genelife"
+        else:
+            # 3. Prior knowledge (DNASyn / curated)
+            prior = lookup(g.locus_tag)
+            if prior:
+                category = FunctionalCategory.PREDICTED
+                color = "#fb923c"
+                source = "dnasyn" if "dnasyn" in prior.source else "curated"
+            else:
+                # 4. Classify from product/name (same as genbank parser)
+                category, _is_hypo = _classify_gene(g.product or "", g.name or "")
+                color = CATEGORY_COLORS.get(category, "#888888")
+                source = "genbank" if category != FunctionalCategory.UNKNOWN else ""
+
+        genome_genes.append(GenomeGene(
+            locus_tag=g.locus_tag,
+            product=g.product or "",
+            gene_name=g.name or "",
+            start=g.start,
+            end=g.end,
+            strand=g.strand,
+            dna_sequence=g.sequence or "",
+            protein_sequence=g.protein_sequence or "",
+            protein_length=len(g.protein_sequence or ""),
+            functional_category=category,
+            is_hypothetical=(category == FunctionalCategory.UNKNOWN),
+            color=color,
+            prediction_source=source,
+        ))
+
+    # Syn3A hardcoded constants (only organism supported right now)
+    total = len(genome_genes)
+    known = sum(1 for g in genome_genes if g.functional_category not in (
+        FunctionalCategory.UNKNOWN, FunctionalCategory.PREDICTED
+    ))
+    predicted = sum(1 for g in genome_genes if g.functional_category == FunctionalCategory.PREDICTED)
+    unknown = sum(1 for g in genome_genes if g.functional_category == FunctionalCategory.UNKNOWN)
+
+    record = GenomeRecord(
+        accession="CP016816.2",
+        organism="Synthetic Mycoplasma mycoides JCVI-syn3A",
+        description="Minimal synthetic bacterial genome JCVI-syn3A",
+        genome_length=543379,
+        is_circular=True,
+        gc_content=24.0,
+        genes=genome_genes,
+        total_genes=total,
+        genes_known=known,
+        genes_predicted=predicted,
+        genes_unknown=unknown,
+    )
+
+    return record.model_dump()
+
+
+@router.get("/research/queue", response_model=list[ResearchQueueItem])
+def research_queue(
+    limit: int = Query(50, le=200),
+    db: Session = Depends(get_db),
+):
+    """Return genes needing deep analysis, ordered by priority.
+
+    Priority 0 = unknown genes with zero evidence (most urgent).
+    Priority 1 = genes with stale evidence.
+    """
+    items: list[ResearchQueueItem] = []
+
+    # Priority 0: unknown genes with zero evidence
+    no_evidence = gene_service.genes_without_evidence(db)
+    for i, g in enumerate(no_evidence):
+        if len(items) >= limit:
+            break
+        items.append(ResearchQueueItem(
+            locus_tag=g.locus_tag,
+            gene_name=g.name,
+            product=g.product,
+            protein_sequence=g.protein_sequence,
+            priority=0,
+        ))
+
+    # Priority 1: genes with stale evidence
+    if len(items) < limit:
+        stale = gene_service.genes_with_stale_evidence(db)
+        for g in stale:
+            if len(items) >= limit:
+                break
+            # Skip if already in the list
+            if any(item.locus_tag == g.locus_tag for item in items):
+                continue
+            items.append(ResearchQueueItem(
+                locus_tag=g.locus_tag,
+                gene_name=g.name,
+                product=g.product,
+                protein_sequence=g.protein_sequence,
+                priority=1,
+            ))
+
+    return items
 
 
 @router.post("/import", response_model=ImportResult)

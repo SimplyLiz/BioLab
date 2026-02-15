@@ -223,3 +223,18 @@ class ResearchSummary(BaseModel):
     needs_review: list[dict] = []
     graduation_candidates: list[dict] = []
     disagreements: list[dict] = []
+
+
+# --- Genome hydration schemas ---
+
+class GenomeStatusResponse(BaseModel):
+    has_genome: bool
+    gene_count: int = 0
+
+
+class ResearchQueueItem(BaseModel):
+    locus_tag: str
+    gene_name: str | None = None
+    product: str | None = None
+    protein_sequence: str | None = None
+    priority: int = 0

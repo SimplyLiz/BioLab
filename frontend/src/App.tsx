@@ -10,15 +10,92 @@ import { GeneDetail } from "./components/GeneDetail";
 import { SimulationDashboard } from "./components/SimulationDashboard";
 import { ResearchDashboard } from "./components/ResearchDashboard";
 import { useGeneStore } from "./store";
+import { useAutoResearch } from "./hooks/useAutoResearch";
+
+function AutoResearchBar({
+  currentGene,
+  completed,
+  totalQueued,
+  progress,
+}: {
+  currentGene: string | null;
+  completed: number;
+  totalQueued: number;
+  progress: number;
+}) {
+  const pct = Math.round(progress * 100);
+  return (
+    <div className="auto-research-bar">
+      <div className="arb-header">
+        <span className="arb-label">Auto-Research</span>
+        <span className="arb-status">
+          {currentGene
+            ? `Researching ${currentGene} (${completed + 1} of ${totalQueued} unknown genes)`
+            : `Completed ${completed} of ${totalQueued} genes`}
+        </span>
+        <span className="arb-pct">{pct}%</span>
+      </div>
+      <div className="arb-track">
+        <div className="arb-fill" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
 
 export function App() {
-  const { mode, geneRecord, genome, selectedGene } = useGeneStore();
+  const { mode, geneRecord, genome, selectedGene, isAnalyzing } = useGeneStore();
+  const {
+    autoResearchActive,
+    currentGene,
+    completed,
+    totalQueued,
+    progress,
+    hydrating,
+    showSearch,
+    toggleSearch,
+  } = useAutoResearch();
+
+  const genomeLoaded = mode === "genome" && genome;
 
   return (
     <div className="app">
-      <header className="app-header">
-        <GeneSearch />
-      </header>
+      {/* Compact header when genome is loaded, full search otherwise */}
+      {genomeLoaded && !showSearch ? (
+        <header className="app-header compact-header">
+          <div className="compact-header-row">
+            <h1 className="logo compact-logo">
+              <span className="logo-gene">Gene</span>
+              <span className="logo-life">Life</span>
+            </h1>
+            <span className="compact-organism">{genome.organism}</span>
+            <button className="compact-search-toggle" onClick={toggleSearch}>
+              Search
+            </button>
+          </div>
+        </header>
+      ) : (
+        <header className="app-header">
+          <GeneSearch />
+          {genomeLoaded && (
+            <button className="compact-search-toggle" onClick={toggleSearch} style={{ marginTop: "0.5rem" }}>
+              Hide Search
+            </button>
+          )}
+        </header>
+      )}
+
+      {hydrating && !genome && !isAnalyzing && (
+        <div className="hydrating-indicator">Loading genome from database...</div>
+      )}
+
+      {autoResearchActive && (
+        <AutoResearchBar
+          currentGene={currentGene}
+          completed={completed}
+          totalQueued={totalQueued}
+          progress={progress}
+        />
+      )}
 
       <PipelineStatus />
 

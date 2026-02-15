@@ -1465,3 +1465,111 @@ body {
   font-size: 0.8rem;
   font-style: italic;
 }
+
+/* ============================================================
+   AUTO-RESEARCH — Compact Header + Progress Bar
+   ============================================================ */
+
+/* ---- Compact Header ---- */
+
+.compact-header {
+  text-align: left;
+  margin-bottom: 1rem;
+}
+
+.compact-header-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.compact-logo {
+  font-size: 1.4rem;
+  margin-bottom: 0;
+}
+
+.compact-organism {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  flex: 1;
+}
+
+.compact-search-toggle {
+  padding: 0.3rem 0.75rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.compact-search-toggle:hover {
+  border-color: var(--accent-dim);
+  color: var(--accent);
+}
+
+/* ---- Hydrating Indicator ---- */
+
+.hydrating-indicator {
+  text-align: center;
+  padding: 2rem;
+  color: var(--text-dim);
+  font-size: 0.9rem;
+  animation: pulse 1.5s infinite;
+}
+
+/* ---- Auto-Research Progress Bar ---- */
+
+.auto-research-bar {
+  background: var(--bg-panel);
+  border: 1px solid rgba(34, 211, 238, 0.2);
+  border-radius: 8px;
+  padding: 0.6rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.arb-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.4rem;
+}
+
+.arb-label {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.arb-status {
+  flex: 1;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+}
+
+.arb-pct {
+  font-size: 0.8rem;
+  font-family: var(--font-mono);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.arb-track {
+  height: 4px;
+  background: var(--bg-card);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.arb-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent-dim), var(--accent));
+  border-radius: 2px;
+  transition: width 0.5s ease;
+}
