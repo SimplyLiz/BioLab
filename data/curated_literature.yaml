@@ -1,0 +1,65 @@
+# Curated literature evidence for JCVI-syn3A genes.
+# Each entry creates a LITERATURE evidence record in the database.
+# Add new papers by appending entries below.
+
+# ---- Pelletier et al. 2021 ----
+# "Genetic requirements for cell division in a genomically minimal cell"
+# Cell 184(9):2430-2440.e16
+# 7 genes necessary & sufficient for normal division morphology in syn3.0;
+# 4 of the 7 are unknown-function genes targeted here.
+
+- locus_tag: JCVISYN3A_0527
+  source_ref: "PMID:33784496"
+  confidence: 0.9
+  payload:
+    title: "Genetic requirements for cell division in a genomically minimal cell"
+    authors: "Pelletier JF, Sun L, Wise KS, et al."
+    year: 2021
+    journal: "Cell"
+    doi: "10.1016/j.cell.2021.03.008"
+    finding: "Required for normal cell morphology; deletion from syn3.0+126 reverts to pleomorphic phenotype"
+    evidence_type: "experimental add-back and deletion"
+    figures: ["Fig 5C", "Fig 5D", "Fig S5"]
+  notes: "One of 7 genes necessary and sufficient to restore normal division morphology in syn3.0"
+
+- locus_tag: JCVISYN3A_0602
+  source_ref: "PMID:33784496"
+  confidence: 0.9
+  payload:
+    title: "Genetic requirements for cell division in a genomically minimal cell"
+    authors: "Pelletier JF, Sun L, Wise KS, et al."
+    year: 2021
+    journal: "Cell"
+    doi: "10.1016/j.cell.2021.03.008"
+    finding: "Part of cluster 6 (genes 602, 604, 605); required for normal cell morphology; deletion from syn3.0+126 reverts to pleomorphic phenotype"
+    evidence_type: "experimental add-back and deletion"
+    figures: ["Fig 5C", "Fig 5D", "Fig S5"]
+  notes: "One of 7 genes necessary and sufficient to restore normal division morphology in syn3.0"
+
+- locus_tag: JCVISYN3A_0604
+  source_ref: "PMID:33784496"
+  confidence: 0.9
+  payload:
+    title: "Genetic requirements for cell division in a genomically minimal cell"
+    authors: "Pelletier JF, Sun L, Wise KS, et al."
+    year: 2021
+    journal: "Cell"
+    doi: "10.1016/j.cell.2021.03.008"
+    finding: "Part of cluster 6 (genes 602, 604, 605); required for normal cell morphology; deletion from syn3.0+126 reverts to pleomorphic phenotype"
+    evidence_type: "experimental add-back and deletion"
+    figures: ["Fig 5C", "Fig 5D", "Fig S5"]
+  notes: "One of 7 genes necessary and sufficient to restore normal division morphology in syn3.0"
+
+- locus_tag: JCVISYN3A_0605
+  source_ref: "PMID:33784496"
+  confidence: 0.9
+  payload:
+    title: "Genetic requirements for cell division in a genomically minimal cell"
+    authors: "Pelletier JF, Sun L, Wise KS, et al."
+    year: 2021
+    journal: "Cell"
+    doi: "10.1016/j.cell.2021.03.008"
+    finding: "Part of cluster 6 (genes 602, 604, 605); required for normal cell morphology; deletion from syn3.0+126 reverts to pleomorphic phenotype"
+    evidence_type: "experimental add-back and deletion"
+    figures: ["Fig 5C", "Fig 5D", "Fig S5"]
+  notes: "One of 7 genes necessary and sufficient to restore normal division morphology in syn3.0"

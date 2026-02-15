@@ -1,0 +1,12 @@
+"""Aggregate v1 routers."""
+
+from fastapi import APIRouter
+
+from biolab.api.v1.genes import router as genes_router
+from biolab.api.v1.evidence import router as evidence_router
+from biolab.api.v1.hypotheses import router as hypotheses_router
+
+router = APIRouter(prefix="/api/v1")
+router.include_router(genes_router)
+router.include_router(evidence_router)
+router.include_router(hypotheses_router)

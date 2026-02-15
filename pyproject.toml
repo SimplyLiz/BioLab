@@ -1,0 +1,55 @@
+[project]
+name = "biolab"
+version = "0.1.0"
+description = "BioLab — unified bioinformatics platform for gene analysis, evidence synthesis, and whole-cell simulation"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+    "httpx>=0.28",
+    "pydantic>=2.10",
+    "pydantic-settings>=2.3",
+    "biopython>=1.84",
+    "websockets>=14.0",
+    "asyncio-throttle>=1.0",
+    "pyyaml>=6.0",
+    "sqlalchemy>=2.0",
+    "alembic>=1.13",
+    "typer[all]>=0.12",
+    "rich>=13.7",
+    "python-multipart>=0.0.9",
+    "numpy>=1.24",
+    "scipy>=1.11",
+]
+
+[project.optional-dependencies]
+postgres = ["psycopg2-binary>=2.9"]
+pipelines = ["dagster>=1.7", "dagster-webserver>=1.7"]
+llm = ["openai>=1.0"]
+ml = ["torch>=2.0", "transformers>=4.30"]
+validation = ["libroadrunner>=2.4", "matplotlib>=3.7", "pandas>=2.0"]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=5.0",
+    "ruff>=0.8",
+]
+
+[project.scripts]
+biolab = "biolab.cli.main:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/biolab"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src"]
