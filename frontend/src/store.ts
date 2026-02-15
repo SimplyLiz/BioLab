@@ -4,6 +4,7 @@ import type {
   GeneRecord,
   GenomeRecord,
   GenomeGene,
+  GenomeSummary,
   SequenceAnalysisResult,
   AnnotationResult,
   FunctionalPrediction,
@@ -30,8 +31,24 @@ interface GeneStore {
   query: string;
   setQuery: (q: string) => void;
 
-  // Mode
+  // Mode (kept for backward compat, URL is now primary)
   mode: "gene" | "genome" | null;
+
+  // Multi-genome
+  activeGenomeId: number | null;
+  genomes: GenomeSummary[];
+  setActiveGenomeId: (id: number | null) => void;
+  setGenomes: (g: GenomeSummary[]) => void;
+
+  // Knockout
+  knockoutSet: Set<string>;
+  knockoutSimResult: SimulationResult | null;
+  setKnockoutSet: (s: Set<string>) => void;
+  setKnockoutSimResult: (r: SimulationResult | null) => void;
+
+  // PiP
+  petriPiP: boolean;
+  setPetriPiP: (v: boolean) => void;
 
   // Pipeline state
   isAnalyzing: boolean;
@@ -84,6 +101,20 @@ export const useGeneStore = create<GeneStore>((set) => ({
   setQuery: (q) => set({ query: q }),
 
   mode: null,
+
+  activeGenomeId: null,
+  genomes: [],
+  setActiveGenomeId: (id) => set({ activeGenomeId: id }),
+  setGenomes: (g) => set({ genomes: g }),
+
+  knockoutSet: new Set(),
+  knockoutSimResult: null,
+  setKnockoutSet: (s) => set({ knockoutSet: s }),
+  setKnockoutSimResult: (r) => set({ knockoutSimResult: r }),
+
+  petriPiP: false,
+  setPetriPiP: (v) => set({ petriPiP: v }),
+
   isAnalyzing: false,
   stages: {},
 

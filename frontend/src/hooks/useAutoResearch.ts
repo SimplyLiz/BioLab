@@ -76,7 +76,12 @@ export function useResearchManager(): ResearchManagerState {
         const status = await res.json();
 
         if (status.has_genome) {
-          const hydRes = await fetch(`${API}/genome/hydrate`);
+          // Try genome-specific hydrate first, fall back to legacy endpoint
+          const activeId = useGeneStore.getState().activeGenomeId;
+          const hydrateUrl = activeId
+            ? `${location.protocol}//${location.host}/api/v1/genomes/${activeId}/hydrate`
+            : `${API}/genome/hydrate`;
+          const hydRes = await fetch(hydrateUrl);
           if (hydRes.ok) {
             const genomeData = await hydRes.json();
             handleEvent({

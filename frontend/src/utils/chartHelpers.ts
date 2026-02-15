@@ -183,7 +183,6 @@ export function drawChart(canvas: HTMLCanvasElement, config: ChartConfig): void 
 
   // X tick labels
   ctx.textAlign = "center";
-  const xHours = xMax / 3600;
   for (let i = 0; i <= 4; i++) {
     const val = (xMax / 4) * i;
     const x = toX(val);

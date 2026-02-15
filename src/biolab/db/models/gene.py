@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import DateTime, ForeignKey, String, Text
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from biolab.db.models.base import Base, TimestampMixin
@@ -23,6 +23,11 @@ class Gene(TimestampMixin, Base):
     essentiality: Mapped[Optional[str]] = mapped_column(String(50))
     notes: Mapped[Optional[str]] = mapped_column(Text)
 
+    # Foreign key to genome
+    genome_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("genomes.genome_id"), index=True
+    )
+
     # Graduation: inferred function (keeps GenBank `product` untouched)
     proposed_function: Mapped[Optional[str]] = mapped_column(String(500))
     graduated_at: Mapped[Optional[datetime]] = mapped_column(
@@ -38,6 +43,9 @@ class Gene(TimestampMixin, Base):
 
     graduation_hypothesis: Mapped[Optional["Hypothesis"]] = relationship(  # noqa: F821
         foreign_keys=[graduation_hypothesis_id],
+    )
+    genome: Mapped[Optional["Genome"]] = relationship(  # noqa: F821
+        back_populates="genes",
     )
 
     features: Mapped[list["ProteinFeature"]] = relationship(

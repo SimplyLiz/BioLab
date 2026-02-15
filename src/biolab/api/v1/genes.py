@@ -41,12 +41,17 @@ def genome_hydrate(db: Session = Depends(get_db)):
     """Reconstruct a full GenomeRecord from DB rows.
 
     Rebuilds the same shape the pipeline produces so the frontend
-    can hydrate without re-running genome_ingest.
+    can hydrate without re-running genome_ingest. Now reads genome
+    metadata from the Genome table instead of hardcoded values.
     """
     from biolab.models import FunctionalCategory, GenomeGene, GenomeRecord
     from biolab.services.genbank import _classify_gene, CATEGORY_COLORS
     from biolab.services.prior_knowledge import lookup
     from biolab.db.models.hypothesis import Hypothesis
+    from biolab.db.models.genome import Genome
+
+    # Look up the genome from the table (use the first one as default)
+    genome_row = db.query(Genome).first()
 
     genes = db.query(Gene).order_by(Gene.start).all()
     if not genes:
@@ -109,7 +114,6 @@ def genome_hydrate(db: Session = Depends(get_db)):
             prediction_source=source,
         ))
 
-    # Syn3A hardcoded constants (only organism supported right now)
     total = len(genome_genes)
     known = sum(1 for g in genome_genes if g.functional_category not in (
         FunctionalCategory.UNKNOWN, FunctionalCategory.PREDICTED
@@ -117,13 +121,14 @@ def genome_hydrate(db: Session = Depends(get_db)):
     predicted = sum(1 for g in genome_genes if g.functional_category == FunctionalCategory.PREDICTED)
     unknown = sum(1 for g in genome_genes if g.functional_category == FunctionalCategory.UNKNOWN)
 
+    # Read genome metadata from table, fall back to Syn3A defaults
     record = GenomeRecord(
-        accession="CP016816.2",
-        organism="Synthetic Mycoplasma mycoides JCVI-syn3A",
-        description="Minimal synthetic bacterial genome JCVI-syn3A",
-        genome_length=543379,
-        is_circular=True,
-        gc_content=24.0,
+        accession=genome_row.accession if genome_row else "CP016816.2",
+        organism=genome_row.organism if genome_row else "Synthetic Mycoplasma mycoides JCVI-syn3A",
+        description=genome_row.description if genome_row else "Minimal synthetic bacterial genome JCVI-syn3A",
+        genome_length=genome_row.genome_length if genome_row else 543379,
+        is_circular=genome_row.is_circular if genome_row else True,
+        gc_content=genome_row.gc_content if genome_row else 24.0,
         genes=genome_genes,
         total_genes=total,
         genes_known=known,

@@ -147,6 +147,25 @@ export interface GenomeRecord {
   genes_unknown: number;
 }
 
+export interface GenomeSummary {
+  genome_id: number;
+  accession: string;
+  organism: string;
+  genome_length: number;
+  gc_content: number | null;
+  is_circular: boolean;
+  total_genes: number;
+  genes_known: number;
+  genes_unknown: number;
+  description: string | null;
+}
+
+export interface KnockoutRequest {
+  genome_id: number;
+  knockouts: string[];
+  cellspec: Record<string, unknown>;
+}
+
 // ---------------------------------------------------------------------------
 // Evidence & Hypothesis (DNASyn integration)
 // ---------------------------------------------------------------------------

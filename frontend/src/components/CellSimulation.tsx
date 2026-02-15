@@ -83,7 +83,7 @@ function generateLiveParticles(
   return particles;
 }
 
-export function CellSimulation() {
+export function CellSimulation({ compact = false }: { compact?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animRef = useRef<number>(0);
   const frameRef = useRef(0);
@@ -522,7 +522,7 @@ export function CellSimulation() {
       <canvas
         ref={canvasRef}
         className="cell-sim-canvas"
-        style={{ width: "100%", height: "400px" }}
+        style={{ width: "100%", height: compact ? "150px" : "400px" }}
       />
       {isComplete && simulationSnapshots.length > 1 && (
         <div className="cell-sim-controls">
