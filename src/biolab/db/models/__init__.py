@@ -8,6 +8,7 @@ from biolab.db.models.hypothesis import (
     HypothesisStatus,
     EvidenceDirection,
 )
+from biolab.db.models.api_usage import APIUsageLog
 
 __all__ = [
     "Base",
@@ -21,4 +22,5 @@ __all__ = [
     "HypothesisScope",
     "HypothesisStatus",
     "EvidenceDirection",
+    "APIUsageLog",
 ]

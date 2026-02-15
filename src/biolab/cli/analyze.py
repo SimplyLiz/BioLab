@@ -159,7 +159,9 @@ def deep_cmd(
         console.print(f"[dim]Provider: {llm_service.settings.llm_provider} / {llm_service.settings.llm_model}[/dim]\n")
 
         with console.status("Thinking..."):
-            response = llm_service.synthesize(prompt)
+            response = llm_service.synthesize(
+                prompt, purpose="gene_synthesis", gene_locus_tag=locus_tag,
+            )
 
         console.print(Panel(
             Markdown(response),
@@ -240,7 +242,9 @@ def batch_cmd(
 
             try:
                 prompt = _build_prompt(gene, evidence_rows)
-                response = llm_service.synthesize(prompt)
+                response = llm_service.synthesize(
+                    prompt, purpose="batch_synthesis", gene_locus_tag=gene.locus_tag,
+                )
                 confidence = _extract_confidence(response)
 
                 if save:

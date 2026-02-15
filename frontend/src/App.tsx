@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { GeneSearch } from "./components/GeneSearch";
 import { PipelineStatus } from "./components/PipelineStatus";
 import { GeneOverview } from "./components/GeneOverview";
@@ -11,6 +12,44 @@ import { SimulationDashboard } from "./components/SimulationDashboard";
 import { ResearchDashboard } from "./components/ResearchDashboard";
 import { useGeneStore } from "./store";
 import { useAutoResearch } from "./hooks/useAutoResearch";
+
+const USAGE_API = `${location.protocol}//${location.host}/api/v1/usage`;
+
+function UsageIndicator({ active }: { active: boolean }) {
+  const [data, setData] = useState<{
+    total_calls: number;
+    total_tokens: number;
+    estimated_cost_usd: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    const poll = () => {
+      fetch(`${USAGE_API}/session`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => { if (!cancelled && d) setData(d); })
+        .catch(() => {});
+    };
+    poll();
+    const id = setInterval(poll, 10_000);
+    return () => { cancelled = true; clearInterval(id); };
+  }, [active]);
+
+  if (!data || data.total_calls === 0) return null;
+
+  const tokens =
+    data.total_tokens >= 1000
+      ? `${(data.total_tokens / 1000).toFixed(0)}K`
+      : `${data.total_tokens}`;
+
+  return (
+    <div className="usage-indicator">
+      AI Usage: {data.total_calls} calls &middot; {tokens} tokens &middot; ~$
+      {data.estimated_cost_usd.toFixed(2)}
+    </div>
+  );
+}
 
 function AutoResearchBar({
   currentGene,
@@ -96,6 +135,8 @@ export function App() {
           progress={progress}
         />
       )}
+
+      <UsageIndicator active={autoResearchActive || isAnalyzing} />
 
       <PipelineStatus />
 

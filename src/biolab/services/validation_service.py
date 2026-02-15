@@ -96,7 +96,9 @@ def leave_one_out(
         prompt = "\n".join(prompt_lines)
 
         try:
-            response = llm_service.synthesize(prompt)
+            response = llm_service.synthesize(
+                prompt, purpose="validation", gene_locus_tag=gene.locus_tag,
+            )
         except Exception as exc:
             logger.warning(f"LOO validation: LLM error for {gene.locus_tag}: {exc}")
             results.append({

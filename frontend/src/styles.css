@@ -1573,3 +1573,14 @@ body {
   border-radius: 2px;
   transition: width 0.5s ease;
 }
+
+/* ---- Usage Indicator ---- */
+
+.usage-indicator {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 0.3rem 0;
+  margin-bottom: 0.5rem;
+}

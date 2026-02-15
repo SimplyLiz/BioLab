@@ -238,3 +238,45 @@ class ResearchQueueItem(BaseModel):
     product: str | None = None
     protein_sequence: str | None = None
     priority: int = 0
+
+
+# --- Usage schemas ---
+
+class UsageGeneBreakdown(BaseModel):
+    calls: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    estimated_cost_usd: float = 0.0
+
+
+class UsageSessionResponse(BaseModel):
+    total_calls: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    estimated_cost_usd: float = 0.0
+    by_gene: dict[str, UsageGeneBreakdown] = {}
+
+
+class UsageTotalResponse(BaseModel):
+    total_calls: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    estimated_cost_usd: float = 0.0
+
+
+class UsageLogEntry(BaseModel):
+    provider: str
+    model: str
+    purpose: str
+    gene_locus_tag: str | None = None
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    estimated_cost_usd: float = 0.0
+    duration_ms: int = 0
+    success: bool = True
+    error_message: str | None = None
+    created_at: str | None = None

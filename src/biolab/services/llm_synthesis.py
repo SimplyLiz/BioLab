@@ -12,11 +12,13 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from typing import Any
 
 import httpx
 
 from biolab.config import config
+from biolab.services import usage_service
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +86,11 @@ def build_evidence_prompt(
 
 
 async def synthesize(
-    http: httpx.AsyncClient, prompt: str
+    http: httpx.AsyncClient,
+    prompt: str,
+    *,
+    purpose: str = "gene_synthesis",
+    gene_locus_tag: str | None = None,
 ) -> str:
     """Send a prompt to the configured LLM provider and return the response.
 
@@ -93,11 +99,11 @@ async def synthesize(
     """
     provider = _resolve_provider()
     if provider == "anthropic":
-        return await _anthropic(http, prompt)
+        return await _anthropic(http, prompt, purpose=purpose, gene_locus_tag=gene_locus_tag)
     elif provider == "openai":
-        return await _openai(http, prompt)
+        return await _openai(http, prompt, purpose=purpose, gene_locus_tag=gene_locus_tag)
     elif provider == "ollama":
-        return await _ollama(http, prompt)
+        return await _ollama(http, prompt, purpose=purpose, gene_locus_tag=gene_locus_tag)
     else:
         raise ValueError(f"No LLM provider available (set ANTHROPIC_API_KEY or OPENAI_API_KEY)")
 
@@ -199,11 +205,18 @@ def _model_for_provider(provider: str) -> str:
     return m  # ollama — user picks the model
 
 
-async def _anthropic(http: httpx.AsyncClient, prompt: str) -> str:
+async def _anthropic(
+    http: httpx.AsyncClient,
+    prompt: str,
+    *,
+    purpose: str = "gene_synthesis",
+    gene_locus_tag: str | None = None,
+) -> str:
     if not config.llm.anthropic_api_key:
         raise ValueError("anthropic_api_key not configured")
     model = _model_for_provider("anthropic")
     logger.info(f"LLM synthesis via Anthropic ({model})")
+    start = time.perf_counter()
     resp = await http.post(
         "https://api.anthropic.com/v1/messages",
         headers={
@@ -221,14 +234,35 @@ async def _anthropic(http: httpx.AsyncClient, prompt: str) -> str:
     )
     resp.raise_for_status()
     data = resp.json()
+    duration_ms = int((time.perf_counter() - start) * 1000)
+    usage = data.get("usage", {})
+    try:
+        usage_service.record_usage(
+            provider="anthropic",
+            model=model,
+            purpose=purpose,
+            prompt_tokens=usage.get("input_tokens", 0),
+            completion_tokens=usage.get("output_tokens", 0),
+            duration_ms=duration_ms,
+            gene_locus_tag=gene_locus_tag,
+        )
+    except Exception:
+        logger.debug("Usage logging failed for Anthropic call", exc_info=True)
     return data["content"][0]["text"]
 
 
-async def _openai(http: httpx.AsyncClient, prompt: str) -> str:
+async def _openai(
+    http: httpx.AsyncClient,
+    prompt: str,
+    *,
+    purpose: str = "gene_synthesis",
+    gene_locus_tag: str | None = None,
+) -> str:
     if not config.llm.openai_api_key:
         raise ValueError("openai_api_key not configured")
     model = _model_for_provider("openai")
     logger.info(f"LLM synthesis via OpenAI ({model})")
+    start = time.perf_counter()
     resp = await http.post(
         "https://api.openai.com/v1/chat/completions",
         headers={
@@ -248,10 +282,31 @@ async def _openai(http: httpx.AsyncClient, prompt: str) -> str:
     )
     resp.raise_for_status()
     data = resp.json()
+    duration_ms = int((time.perf_counter() - start) * 1000)
+    usage = data.get("usage", {})
+    try:
+        usage_service.record_usage(
+            provider="openai",
+            model=model,
+            purpose=purpose,
+            prompt_tokens=usage.get("prompt_tokens", 0),
+            completion_tokens=usage.get("completion_tokens", 0),
+            duration_ms=duration_ms,
+            gene_locus_tag=gene_locus_tag,
+        )
+    except Exception:
+        logger.debug("Usage logging failed for OpenAI call", exc_info=True)
     return data["choices"][0]["message"]["content"]
 
 
-async def _ollama(http: httpx.AsyncClient, prompt: str) -> str:
+async def _ollama(
+    http: httpx.AsyncClient,
+    prompt: str,
+    *,
+    purpose: str = "gene_synthesis",
+    gene_locus_tag: str | None = None,
+) -> str:
+    start = time.perf_counter()
     resp = await http.post(
         f"{config.llm.ollama_url}/api/generate",
         json={
@@ -263,4 +318,18 @@ async def _ollama(http: httpx.AsyncClient, prompt: str) -> str:
         timeout=300.0,
     )
     resp.raise_for_status()
-    return resp.json().get("response", "")
+    data = resp.json()
+    duration_ms = int((time.perf_counter() - start) * 1000)
+    try:
+        usage_service.record_usage(
+            provider="ollama",
+            model=config.llm.model,
+            purpose=purpose,
+            prompt_tokens=data.get("prompt_eval_count", 0),
+            completion_tokens=data.get("eval_count", 0),
+            duration_ms=duration_ms,
+            gene_locus_tag=gene_locus_tag,
+        )
+    except Exception:
+        logger.debug("Usage logging failed for Ollama call", exc_info=True)
+    return data.get("response", "")

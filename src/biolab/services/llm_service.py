@@ -6,10 +6,12 @@ synchronously. This module bridges that to the async providers.
 """
 
 import logging
+import time
 
 import httpx
 
 from biolab.config import settings
+from biolab.services import usage_service
 
 logger = logging.getLogger(__name__)
 
@@ -21,26 +23,37 @@ SYSTEM_PROMPT = (
 )
 
 
-def synthesize(prompt: str) -> str:
+def synthesize(
+    prompt: str,
+    *,
+    purpose: str = "validation",
+    gene_locus_tag: str | None = None,
+) -> str:
     """Send a prompt to the configured LLM provider and return the response text.
 
     Synchronous entry point for DB-backed services.
     """
     provider = settings.llm_provider.lower()
     if provider == "openai":
-        return _openai(prompt)
+        return _openai(prompt, purpose=purpose, gene_locus_tag=gene_locus_tag)
     elif provider == "anthropic":
-        return _anthropic(prompt)
+        return _anthropic(prompt, purpose=purpose, gene_locus_tag=gene_locus_tag)
     elif provider == "ollama":
-        return _ollama(prompt)
+        return _ollama(prompt, purpose=purpose, gene_locus_tag=gene_locus_tag)
     else:
         raise ValueError(f"Unknown LLM provider: {provider}")
 
 
-def _openai(prompt: str) -> str:
+def _openai(
+    prompt: str,
+    *,
+    purpose: str = "validation",
+    gene_locus_tag: str | None = None,
+) -> str:
     from openai import OpenAI
 
     client = OpenAI(api_key=settings.openai_api_key)
+    start = time.perf_counter()
     response = client.chat.completions.create(
         model=settings.llm_model,
         messages=[
@@ -50,10 +63,30 @@ def _openai(prompt: str) -> str:
         temperature=0.3,
         max_tokens=2000,
     )
+    duration_ms = int((time.perf_counter() - start) * 1000)
+    usage = response.usage
+    try:
+        usage_service.record_usage(
+            provider="openai",
+            model=settings.llm_model,
+            purpose=purpose,
+            prompt_tokens=usage.prompt_tokens if usage else 0,
+            completion_tokens=usage.completion_tokens if usage else 0,
+            duration_ms=duration_ms,
+            gene_locus_tag=gene_locus_tag,
+        )
+    except Exception:
+        logger.debug("Usage logging failed for OpenAI call", exc_info=True)
     return response.choices[0].message.content or ""
 
 
-def _anthropic(prompt: str) -> str:
+def _anthropic(
+    prompt: str,
+    *,
+    purpose: str = "validation",
+    gene_locus_tag: str | None = None,
+) -> str:
+    start = time.perf_counter()
     resp = httpx.post(
         "https://api.anthropic.com/v1/messages",
         headers={
@@ -71,10 +104,30 @@ def _anthropic(prompt: str) -> str:
     )
     resp.raise_for_status()
     data = resp.json()
+    duration_ms = int((time.perf_counter() - start) * 1000)
+    usage = data.get("usage", {})
+    try:
+        usage_service.record_usage(
+            provider="anthropic",
+            model=settings.llm_model,
+            purpose=purpose,
+            prompt_tokens=usage.get("input_tokens", 0),
+            completion_tokens=usage.get("output_tokens", 0),
+            duration_ms=duration_ms,
+            gene_locus_tag=gene_locus_tag,
+        )
+    except Exception:
+        logger.debug("Usage logging failed for Anthropic call", exc_info=True)
     return data["content"][0]["text"]
 
 
-def _ollama(prompt: str) -> str:
+def _ollama(
+    prompt: str,
+    *,
+    purpose: str = "validation",
+    gene_locus_tag: str | None = None,
+) -> str:
+    start = time.perf_counter()
     resp = httpx.post(
         f"{settings.ollama_url}/api/generate",
         json={
@@ -86,4 +139,18 @@ def _ollama(prompt: str) -> str:
         timeout=300,
     )
     resp.raise_for_status()
-    return resp.json().get("response", "")
+    data = resp.json()
+    duration_ms = int((time.perf_counter() - start) * 1000)
+    try:
+        usage_service.record_usage(
+            provider="ollama",
+            model=settings.llm_model,
+            purpose=purpose,
+            prompt_tokens=data.get("prompt_eval_count", 0),
+            completion_tokens=data.get("eval_count", 0),
+            duration_ms=duration_ms,
+            gene_locus_tag=gene_locus_tag,
+        )
+    except Exception:
+        logger.debug("Usage logging failed for Ollama call", exc_info=True)
+    return data.get("response", "")

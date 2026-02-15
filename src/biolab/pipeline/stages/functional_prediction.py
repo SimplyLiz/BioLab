@@ -610,7 +610,9 @@ async def run_single_gene(
                 evidence_list=[r.payload for r in evidence_records],
                 convergence_score=convergence_score,
             )
-            response = await llm_synthesis.synthesize(http, prompt)
+            response = await llm_synthesis.synthesize(
+                http, prompt, purpose="gene_synthesis", gene_locus_tag=locus_tag,
+            )
             hypothesis = Hypothesis(
                 predicted_function=llm_synthesis.extract_predicted_function(response),
                 raw_response=response,
@@ -854,7 +856,9 @@ async def run(
                     evidence_list=[r.payload for r in gene_evidence.get(tag, [])],
                     convergence_score=gene_convergence.get(tag, 0),
                 )
-                response = await llm_synthesis.synthesize(http, prompt)
+                response = await llm_synthesis.synthesize(
+                    http, prompt, purpose="gene_synthesis", gene_locus_tag=tag,
+                )
 
                 hypotheses[tag] = Hypothesis(
                     predicted_function=llm_synthesis.extract_predicted_function(response),
