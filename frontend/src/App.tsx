@@ -9,6 +9,7 @@ import { GenomeMapPage } from "./pages/GenomeMapPage";
 import { ResearchPage } from "./pages/ResearchPage";
 import { SimulationPage } from "./pages/SimulationPage";
 import { GeneAnalysisPage } from "./pages/GeneAnalysisPage";
+import { CellForgePage } from "./pages/CellForgePage";
 
 function RedirectToLastGenome() {
   const lastId = localStorage.getItem("biolab_last_genome");
@@ -32,6 +33,7 @@ export function App() {
           <Route path="/g/:genomeId/map" element={<GenomeMapPage />} />
           <Route path="/g/:genomeId/research" element={<ResearchPage />} />
           <Route path="/g/:genomeId/simulation" element={<SimulationPage />} />
+          <Route path="/g/:genomeId/cellforge" element={<CellForgePage />} />
         </Route>
         <Route path="/gene/:symbol" element={<GeneAnalysisPage />} />
       </Routes>

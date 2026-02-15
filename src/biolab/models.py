@@ -413,6 +413,12 @@ class SimulationParameters(BaseModel):
     temperature: float = 310.0      # Kelvin
     ph: float = 7.5
     initial_volume: float = 0.05    # femtoliters
+    stochastic: bool = False
+    seed: int = 42
+    mutation_rate: float = 1e-4     # per gene per division
+    population_size: int = 1        # 1 = single-cell, >1 = population
+    grid_size: int = 8
+    nutrient_diffusion_rate: float = 0.1
 
 
 class CellSpec(BaseModel):
@@ -439,12 +445,38 @@ class SimulationSnapshot(BaseModel):
     gtp: float = 0.0
     glucose: float = 0.0
     aa_pool: float = 0.0
+    cell_id: int = 0
+    generation: int = 0
+    mutation_count: int = 0
+    fitness: float = 0.0
 
 
 class SimulationResult(BaseModel):
     metadata: dict = Field(default_factory=dict)
     time_series: list[SimulationSnapshot] = Field(default_factory=list)
     summary: dict = Field(default_factory=dict)
+
+
+class CellSnapshotData(BaseModel):
+    cell_id: int = 0
+    row: int = 0
+    col: int = 0
+    generation: int = 0
+    volume: float = 0.0
+    growth_rate: float = 0.0
+    mutation_count: int = 0
+    fitness: float = 0.0
+
+
+class PopulationSnapshot(BaseModel):
+    time: float = 0.0
+    total_cells: int = 0
+    grid_size: int = 8
+    cells: list[CellSnapshotData] = Field(default_factory=list)
+    nutrient_field: list[list[float]] = Field(default_factory=list)
+    mean_fitness: float = 0.0
+    total_mutations: int = 0
+    generations_max: int = 0
 
 
 class ValidationCheck(BaseModel):

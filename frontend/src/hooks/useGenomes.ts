@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useGeneStore } from "../store";
 import type { GenomeSummary } from "../types";
@@ -31,16 +31,35 @@ export function useGenomes() {
     [setActiveGenomeId, navigate],
   );
 
-  return { genomes, fetchGenomes, selectGenome };
+  const searchNCBI = useCallback(async (query: string) => {
+    const res = await fetch(`${API}/genomes/search?q=${encodeURIComponent(query)}`);
+    if (!res.ok) throw new Error("Search failed");
+    return res.json();
+  }, []);
+
+  const fetchGenome = useCallback(async (accession: string) => {
+    const res = await fetch(`${API}/genomes/fetch`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ accession }),
+    });
+    if (!res.ok) throw new Error("Fetch failed");
+    return res.json();
+  }, []);
+
+  return { genomes, fetchGenomes, selectGenome, searchNCBI, fetchGenome };
 }
 
 /**
  * Hook to load genome data when entering a genome-scoped page.
  * Hydrates from the API if the genome isn't already loaded.
+ * Redirects to /genomes if the genome doesn't exist (404).
  */
 export function useGenomeLoader(genomeId: string | undefined) {
   const { genome, activeGenomeId, setActiveGenomeId, handleEvent } = useGeneStore();
   const loadedRef = useRef<number | null>(null);
+  const navigate = useNavigate();
+  const [hydrateFailed, setHydrateFailed] = useState(false);
 
   useEffect(() => {
     if (!genomeId) return;
@@ -52,6 +71,7 @@ export function useGenomeLoader(genomeId: string | undefined) {
 
     setActiveGenomeId(id);
     loadedRef.current = id;
+    setHydrateFailed(false);
 
     // Hydrate from genome-specific endpoint
     (async () => {
@@ -66,10 +86,17 @@ export function useGenomeLoader(genomeId: string | undefined) {
             error: null,
             progress: 1.0,
           });
+        } else {
+          // Genome doesn't exist — clear stale bookmark and redirect
+          localStorage.removeItem("biolab_last_genome");
+          setHydrateFailed(true);
+          navigate("/genomes", { replace: true });
         }
       } catch {
-        // silent
+        setHydrateFailed(true);
       }
     })();
   }, [genomeId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return { hydrateFailed };
 }

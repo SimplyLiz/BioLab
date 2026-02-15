@@ -23,6 +23,70 @@ SYSTEM_PROMPT = (
 )
 
 
+def _ollama_available() -> bool:
+    """Quick check if ollama is responding."""
+    try:
+        resp = httpx.get(f"{settings.ollama_url}/api/tags", timeout=2.0)
+        return resp.status_code == 200
+    except Exception:
+        return False
+
+
+def _get_ollama_model() -> str:
+    """Query ollama for installed models and return the first one."""
+    try:
+        resp = httpx.get(f"{settings.ollama_url}/api/tags", timeout=2.0)
+        if resp.status_code == 200:
+            models = resp.json().get("models", [])
+            if models:
+                return models[0].get("name", "")
+    except Exception:
+        pass
+    return ""
+
+
+def _model_for_provider(provider: str) -> str:
+    """Return the right model name for the provider."""
+    m = settings.llm_model
+    cloud_markers = ("claude", "gpt", "o1-", "o3-")
+    if provider == "anthropic":
+        return m if "claude" in m else "claude-sonnet-4-5-20250929"
+    elif provider == "openai":
+        return m if "gpt" in m or "o1" in m or "o3" in m else "gpt-4o"
+    elif provider == "ollama":
+        if any(tok in m for tok in cloud_markers):
+            discovered = _get_ollama_model()
+            logger.info(f"Ollama auto-selected model: {discovered or 'llama3 (fallback)'}")
+            return discovered or "llama3"
+        return m
+    return m
+
+
+def _resolve_provider() -> str:
+    """Pick the best available provider. Prefers ollama when running (free)."""
+    preferred = settings.llm_provider.lower()
+
+    # Explicit preference honored
+    if preferred == "anthropic" and settings.anthropic_api_key:
+        return "anthropic"
+    if preferred == "openai" and settings.openai_api_key:
+        return "openai"
+    if preferred == "ollama":
+        return "ollama"
+
+    # Prefer ollama if available (free, local)
+    if _ollama_available():
+        return "ollama"
+
+    # Cloud fallback
+    if settings.anthropic_api_key:
+        return "anthropic"
+    if settings.openai_api_key:
+        return "openai"
+
+    return preferred
+
+
 def synthesize(
     prompt: str,
     *,
@@ -32,8 +96,9 @@ def synthesize(
     """Send a prompt to the configured LLM provider and return the response text.
 
     Synchronous entry point for DB-backed services.
+    Prefers ollama when available (free), falls back to cloud providers.
     """
-    provider = settings.llm_provider.lower()
+    provider = _resolve_provider()
     if provider == "openai":
         return _openai(prompt, purpose=purpose, gene_locus_tag=gene_locus_tag)
     elif provider == "anthropic":
@@ -41,7 +106,7 @@ def synthesize(
     elif provider == "ollama":
         return _ollama(prompt, purpose=purpose, gene_locus_tag=gene_locus_tag)
     else:
-        raise ValueError(f"Unknown LLM provider: {provider}")
+        raise ValueError(f"No LLM provider available (set ANTHROPIC_API_KEY, OPENAI_API_KEY, or run ollama)")
 
 
 def _openai(
@@ -52,10 +117,11 @@ def _openai(
 ) -> str:
     from openai import OpenAI
 
+    model = _model_for_provider("openai")
     client = OpenAI(api_key=settings.openai_api_key)
     start = time.perf_counter()
     response = client.chat.completions.create(
-        model=settings.llm_model,
+        model=model,
         messages=[
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": prompt},
@@ -68,7 +134,7 @@ def _openai(
     try:
         usage_service.record_usage(
             provider="openai",
-            model=settings.llm_model,
+            model=model,
             purpose=purpose,
             prompt_tokens=usage.prompt_tokens if usage else 0,
             completion_tokens=usage.completion_tokens if usage else 0,
@@ -86,6 +152,7 @@ def _anthropic(
     purpose: str = "validation",
     gene_locus_tag: str | None = None,
 ) -> str:
+    model = _model_for_provider("anthropic")
     start = time.perf_counter()
     resp = httpx.post(
         "https://api.anthropic.com/v1/messages",
@@ -95,7 +162,7 @@ def _anthropic(
             "content-type": "application/json",
         },
         json={
-            "model": settings.llm_model,
+            "model": model,
             "max_tokens": 2000,
             "system": SYSTEM_PROMPT,
             "messages": [{"role": "user", "content": prompt}],
@@ -109,7 +176,7 @@ def _anthropic(
     try:
         usage_service.record_usage(
             provider="anthropic",
-            model=settings.llm_model,
+            model=model,
             purpose=purpose,
             prompt_tokens=usage.get("input_tokens", 0),
             completion_tokens=usage.get("output_tokens", 0),
@@ -127,11 +194,12 @@ def _ollama(
     purpose: str = "validation",
     gene_locus_tag: str | None = None,
 ) -> str:
+    model = _model_for_provider("ollama")
     start = time.perf_counter()
     resp = httpx.post(
         f"{settings.ollama_url}/api/generate",
         json={
-            "model": settings.llm_model,
+            "model": model,
             "prompt": prompt,
             "system": SYSTEM_PROMPT,
             "stream": False,
@@ -144,7 +212,7 @@ def _ollama(
     try:
         usage_service.record_usage(
             provider="ollama",
-            model=settings.llm_model,
+            model=model,
             purpose=purpose,
             prompt_tokens=data.get("prompt_eval_count", 0),
             completion_tokens=data.get("eval_count", 0),

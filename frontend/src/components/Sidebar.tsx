@@ -57,6 +57,18 @@ const NAV_ITEMS = [
       </svg>
     ),
   },
+  {
+    path: "/cellforge",
+    label: "CellForge 3D",
+    icon: (
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <ellipse cx="10" cy="10" rx="8" ry="5" />
+        <ellipse cx="10" cy="10" rx="8" ry="5" transform="rotate(60 10 10)" />
+        <ellipse cx="10" cy="10" rx="8" ry="5" transform="rotate(120 10 10)" />
+        <circle cx="10" cy="10" r="1.5" fill="currentColor" />
+      </svg>
+    ),
+  },
 ];
 
 export function Sidebar() {

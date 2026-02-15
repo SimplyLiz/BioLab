@@ -1,12 +1,24 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { useGenomes } from "../hooks/useGenomes";
 import type { GenomeSummary } from "../types";
 
+interface NCBIResult {
+  accession: string;
+  organism: string;
+  title: string;
+  length: number;
+}
+
 export function GenomeSelectorPage() {
   const navigate = useNavigate();
-  const { genomes, fetchGenomes, selectGenome } = useGenomes();
-  const [uploading, setUploading] = useState(false);
+  const { genomes, fetchGenomes, selectGenome, searchNCBI, fetchGenome } = useGenomes();
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<NCBIResult[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [importing, setImporting] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     fetchGenomes();
@@ -22,26 +34,44 @@ export function GenomeSelectorPage() {
     }
   }, [genomes, navigate]);
 
-  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
-
-    const form = new FormData();
-    form.append("file", file);
-
-    try {
-      const res = await fetch(`${location.protocol}//${location.host}/api/v1/genomes/import`, {
-        method: "POST",
-        body: form,
-      });
-      if (res.ok) {
-        await fetchGenomes();
+  const handleSearch = useCallback(
+    (query: string) => {
+      setSearchQuery(query);
+      setError(null);
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      if (query.length < 2) {
+        setSearchResults([]);
+        setSearching(false);
+        return;
       }
-    } catch {
-      // silent
+      setSearching(true);
+      debounceRef.current = setTimeout(async () => {
+        try {
+          const results = await searchNCBI(query);
+          setSearchResults(results);
+        } catch {
+          setSearchResults([]);
+        } finally {
+          setSearching(false);
+        }
+      }, 300);
+    },
+    [searchNCBI],
+  );
+
+  const handleImport = async (accession: string) => {
+    setImporting(accession);
+    setError(null);
+    try {
+      const result = await fetchGenome(accession);
+      await fetchGenomes();
+      if (result.genome_id) {
+        selectGenome(result.genome_id);
+      }
+    } catch (err: any) {
+      setError(`Import failed for ${accession}`);
     } finally {
-      setUploading(false);
+      setImporting(null);
     }
   };
 
@@ -84,30 +114,45 @@ export function GenomeSelectorPage() {
           </button>
         ))}
 
-        <label className="genome-card genome-card-import">
+        <div className="genome-card genome-search-card">
+          <div className="genome-search-header">Search NCBI</div>
           <input
-            type="file"
-            accept=".gb,.gbk,.genbank"
-            onChange={handleImport}
-            style={{ display: "none" }}
-            disabled={uploading}
+            className="genome-search-input"
+            type="text"
+            placeholder="Search NCBI (e.g. mycoplasma)"
+            value={searchQuery}
+            onChange={(e) => handleSearch(e.target.value)}
           />
-          <div className="genome-card-import-icon">
-            <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.5">
-              <line x1="16" y1="8" x2="16" y2="24" />
-              <line x1="8" y1="16" x2="24" y2="16" />
-            </svg>
-          </div>
-          <div className="genome-card-import-label">
-            {uploading ? "Importing..." : "Import Genome"}
-          </div>
-          <div className="genome-card-import-hint">GenBank format (.gb, .gbk)</div>
-        </label>
+          {searching && <div className="genome-search-spinner">Searching...</div>}
+          {error && <div className="genome-search-error">{error}</div>}
+          {searchResults.length > 0 && (
+            <div className="genome-search-results">
+              {searchResults.map((r) => (
+                <div key={r.accession} className="genome-search-row">
+                  <div className="genome-search-row-info">
+                    <div className="genome-search-row-organism">{r.organism}</div>
+                    <div className="genome-search-row-meta">
+                      <span>{r.accession}</span>
+                      <span>{fmtBp(r.length)}</span>
+                    </div>
+                  </div>
+                  <button
+                    className="genome-search-import-btn"
+                    disabled={importing !== null}
+                    onClick={() => handleImport(r.accession)}
+                  >
+                    {importing === r.accession ? "Importing..." : "Import"}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
-      {genomes.length === 0 && (
+      {genomes.length === 0 && !searchResults.length && (
         <div className="genome-selector-empty">
-          <p>No genomes found. Import a GenBank file to get started.</p>
+          <p>No genomes yet. Search NCBI to import your first genome.</p>
         </div>
       )}
     </div>

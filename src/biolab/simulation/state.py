@@ -28,6 +28,13 @@ class CellState:
         mass_accumulated: float = 0.0,
         division_count: int = 0,
         knocked_out_genes: set[str] | None = None,
+        rng: np.random.Generator | None = None,
+        gene_expression_modifiers: np.ndarray | None = None,
+        mutations: dict[str, float] | None = None,
+        methylation: np.ndarray | None = None,
+        cell_id: int = 0,
+        parent_id: int | None = None,
+        generation: int = 0,
     ):
         self.time = time
         self.metabolite_concentrations = metabolite_concentrations
@@ -41,12 +48,27 @@ class CellState:
         self.mass_accumulated = mass_accumulated
         self.division_count = division_count
         self.knocked_out_genes = knocked_out_genes or set()
+        self.rng = rng if rng is not None else np.random.default_rng(42)
+        n_genes = len(gene_index)
+        self.gene_expression_modifiers = (
+            gene_expression_modifiers if gene_expression_modifiers is not None
+            else np.ones(n_genes, dtype=np.float64)
+        )
+        self.mutations: dict[str, float] = mutations if mutations is not None else {}
+        self.methylation = (
+            methylation if methylation is not None
+            else np.zeros(n_genes, dtype=np.float64)
+        )
+        self.cell_id = cell_id
+        self.parent_id = parent_id
+        self.generation = generation
 
     @classmethod
     def from_spec(
         cls,
         spec: CellSpec,
         knockouts: set[str] | None = None,
+        seed: int = 42,
     ) -> CellState:
         """Create initial state from a CellSpec."""
         knockouts = knockouts or set()
@@ -81,6 +103,7 @@ class CellState:
             metabolite_index=met_index,
             gene_index=gene_index,
             knocked_out_genes=set(knockouts),
+            rng=np.random.default_rng(seed),
         )
 
     def is_knocked_out(self, locus_tag: str) -> bool:
@@ -121,6 +144,10 @@ class CellState:
             "divisionCount": self.division_count,
             "totalProtein": float(self.protein_counts.sum()),
             "totalMRNA": float(self.mrna_counts.sum()),
+            "cell_id": self.cell_id,
+            "generation": self.generation,
+            "mutation_count": len(self.mutations),
+            "fitness": self.growth_rate,
         }
 
         for key in ("atp", "adp", "gtp", "glucose", "aa_pool"):

@@ -7,6 +7,11 @@ build/
 .venv/
 venv/
 
+# Rust
+/target/
+*.so
+*.pyd
+
 # DB
 *.db
 *.sqlite3
@@ -26,3 +31,12 @@ frontend/dist/
 # OS
 .DS_Store
 Thumbs.db
+
+# Build artifacts
+frontend/tsconfig.tsbuildinfo
+
+# Local indexes
+.ckb/
+
+# Snapshots
+biolab-snapshot.zip

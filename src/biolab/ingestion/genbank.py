@@ -28,6 +28,7 @@ class GenBankResult:
     genes: list[ParsedGene] = field(default_factory=list)
     genome_sequence: str = ""
     genome_length: int = 0
+    is_circular: bool = False
 
 
 def parse_genbank(path: Path | str) -> GenBankResult:
@@ -41,6 +42,7 @@ def parse_genbank(path: Path | str) -> GenBankResult:
         description=record.description,
         genome_sequence=str(record.seq),
         genome_length=len(record.seq),
+        is_circular="circular" in record.annotations.get("topology", ""),
     )
 
     for feature in record.features:

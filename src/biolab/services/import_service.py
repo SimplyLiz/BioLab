@@ -1,5 +1,6 @@
 """Import service -- bridges parsers to DB."""
 
+import tempfile
 from pathlib import Path
 
 from sqlalchemy.orm import Session
@@ -8,6 +9,7 @@ from biolab.exceptions import ImportError_, ParseError
 from biolab.ingestion.genbank import ParsedGene, parse_genbank
 from biolab.ingestion.fasta import parse_fasta
 from biolab.db.models.gene import Gene
+from biolab.db.models.genome import Genome
 
 
 def _is_unknown_function(product: str | None) -> bool:
@@ -116,4 +118,65 @@ def import_fasta(db: Session, path: Path | str) -> dict:
         "total_entries": len(entries),
         "imported": imported,
         "skipped": skipped,
+    }
+
+
+def compute_gc_content(sequence: str) -> float:
+    """Compute GC content as a percentage (0-100)."""
+    if not sequence:
+        return 0.0
+    seq_upper = sequence.upper()
+    gc = seq_upper.count("G") + seq_upper.count("C")
+    return (gc / len(seq_upper)) * 100
+
+
+def import_genome_from_text(db: Session, genbank_text: str) -> dict:
+    """Parse GenBank text and import as a Genome + Genes atomically."""
+    with tempfile.NamedTemporaryFile(suffix=".gb", mode="w", delete=False) as tmp:
+        tmp.write(genbank_text)
+        tmp_path = Path(tmp.name)
+
+    try:
+        result = parse_genbank(tmp_path)
+    except Exception as exc:
+        raise ParseError(f"Failed to parse GenBank text: {exc}") from exc
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+    # Check for duplicate
+    existing = db.query(Genome).filter(Genome.accession == result.accession).first()
+    if existing:
+        return {"status": "duplicate", "genome_id": existing.genome_id}
+
+    gc = compute_gc_content(result.genome_sequence)
+
+    genome = Genome(
+        accession=result.accession,
+        organism=result.organism,
+        description=result.description,
+        genome_length=result.genome_length,
+        is_circular=result.is_circular,
+        gc_content=gc,
+    )
+    db.add(genome)
+    db.flush()
+
+    for pg in result.genes:
+        gene = _parsed_gene_to_model(pg)
+        gene.genome_id = genome.genome_id
+        db.add(gene)
+
+    db.commit()
+
+    unknown_count = sum(1 for pg in result.genes if _is_unknown_function(pg.product))
+
+    return {
+        "status": "imported",
+        "genome_id": genome.genome_id,
+        "accession": result.accession,
+        "organism": result.organism,
+        "genome_length": result.genome_length,
+        "gc_content": round(gc, 2),
+        "total_genes": len(result.genes),
+        "unknown_function": unknown_count,
     }

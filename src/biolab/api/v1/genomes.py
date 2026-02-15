@@ -1,9 +1,8 @@
 """Genome API endpoints — multi-genome support."""
 
-import tempfile
-from pathlib import Path
+import logging
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -11,6 +10,8 @@ from sqlalchemy.orm import Session
 from biolab.api.deps import get_db
 from biolab.db.models.gene import Gene
 from biolab.db.models.genome import Genome
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/genomes", tags=["genomes"])
 
@@ -35,6 +36,28 @@ class GenomeSummary(BaseModel):
 
 class GenomeDetail(GenomeSummary):
     pass
+
+
+class NCBISearchResult(BaseModel):
+    accession: str
+    organism: str
+    title: str
+    length: int
+
+
+class GenomeFetchRequest(BaseModel):
+    accession: str
+
+
+class GenomeFetchResponse(BaseModel):
+    status: str
+    genome_id: int | None = None
+    accession: str | None = None
+    organism: str | None = None
+    genome_length: int | None = None
+    gc_content: float | None = None
+    total_genes: int | None = None
+    message: str | None = None
 
 
 # ── Endpoints ──────────────────────────────────────────────────────────
@@ -69,6 +92,46 @@ def list_genomes(db: Session = Depends(get_db)):
             description=g.description,
         ))
     return results
+
+
+@router.get("/search", response_model=list[NCBISearchResult])
+def search_ncbi_genomes(
+    q: str = Query(..., min_length=2),
+    max_results: int = Query(20, le=50),
+):
+    """Search NCBI for bacterial genomes."""
+    from biolab.services.ncbi_genomes import search_genomes
+
+    try:
+        results = search_genomes(q, max_results)
+    except Exception as exc:
+        log.error("NCBI search failed: %s", exc)
+        raise HTTPException(status_code=502, detail=f"NCBI search failed: {exc}")
+    return results
+
+
+@router.post("/fetch", response_model=GenomeFetchResponse)
+def fetch_ncbi_genome(
+    body: GenomeFetchRequest,
+    db: Session = Depends(get_db),
+):
+    """Fetch a genome from NCBI by accession and import it."""
+    from biolab.services.ncbi_genomes import fetch_genbank
+    from biolab.services.import_service import import_genome_from_text
+    from biolab.exceptions import ParseError
+
+    try:
+        genbank_text = fetch_genbank(body.accession)
+    except Exception as exc:
+        log.error("NCBI fetch failed for %s: %s", body.accession, exc)
+        raise HTTPException(status_code=502, detail=f"NCBI fetch failed: {exc}")
+
+    try:
+        result = import_genome_from_text(db, genbank_text)
+    except ParseError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+    return GenomeFetchResponse(**result)
 
 
 @router.get("/{genome_id}", response_model=GenomeDetail)
@@ -204,47 +267,3 @@ def genome_hydrate(genome_id: int, db: Session = Depends(get_db)):
     )
 
     return record.model_dump()
-
-
-@router.post("/import")
-def import_genome(
-    file: UploadFile = File(...),
-    db: Session = Depends(get_db),
-):
-    """Upload a GenBank file, create genome + genes."""
-    from biolab.services import import_service
-
-    suffix = Path(file.filename or "").suffix.lower()
-    if suffix not in (".gb", ".gbk", ".genbank"):
-        raise HTTPException(status_code=400, detail="Only GenBank files supported for genome import")
-
-    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-        tmp.write(file.file.read())
-        tmp_path = Path(tmp.name)
-
-    try:
-        result = import_service.import_genbank(db, tmp_path)
-
-        # After import, try to create/link a Genome row
-        if result.accession:
-            existing = db.query(Genome).filter(Genome.accession == result.accession).first()
-            if not existing:
-                new_genome = Genome(
-                    accession=result.accession,
-                    organism=result.organism or "Unknown organism",
-                    description=f"Imported from {file.filename}",
-                    genome_length=0,  # Will be updated
-                    is_circular=False,
-                )
-                db.add(new_genome)
-                db.flush()
-
-                # Link genes
-                db.query(Gene).filter(
-                    Gene.genome_id.is_(None)
-                ).update({"genome_id": new_genome.genome_id})
-                db.commit()
-
-        return result
-    finally:
-        tmp_path.unlink(missing_ok=True)

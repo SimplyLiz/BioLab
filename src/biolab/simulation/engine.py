@@ -51,9 +51,20 @@ class SimulationEngine:
         self.knockouts = knockouts or set()
         self._on_progress = on_progress
 
+        stochastic = spec.simulation_parameters.stochastic
+
         self._metabolism = MetabolismModule(spec.reactions)
-        self._expression = GeneExpressionModule(spec.genes)
-        self._growth = GrowthModule()
+        self._expression = GeneExpressionModule(spec.genes, stochastic=stochastic)
+        self._growth = GrowthModule(stochastic=stochastic)
+
+        # Mutation and epigenetics modules (only when stochastic)
+        self._mutation = None
+        self._epigenetics = None
+        if stochastic:
+            from biolab.simulation.mutation import MutationModule
+            from biolab.simulation.epigenetics import EpigeneticsModule
+            self._mutation = MutationModule(spec.simulation_parameters.mutation_rate)
+            self._epigenetics = EpigeneticsModule()
 
         self._metabolism_dt = spec.simulation_parameters.metabolism_dt
         self._expression_dt = spec.simulation_parameters.expression_dt
@@ -61,13 +72,15 @@ class SimulationEngine:
     def run(self, duration: float | None = None) -> list[SimulationRecord]:
         """Run the simulation for the specified duration."""
         total_duration = duration or self.spec.simulation_parameters.total_duration
-        state = CellState.from_spec(self.spec, knockouts=self.knockouts)
+        seed = self.spec.simulation_parameters.seed
+        state = CellState.from_spec(self.spec, knockouts=self.knockouts, seed=seed)
         records: list[SimulationRecord] = []
 
         self._log(
             f"Starting simulation: {total_duration}s, "
             f"metabolism dt={self._metabolism_dt}s, "
             f"expression dt={self._expression_dt}s"
+            f"{', stochastic' if self.spec.simulation_parameters.stochastic else ''}"
         )
 
         records.append(SimulationRecord(0.0, state.snapshot()))
@@ -86,7 +99,14 @@ class SimulationEngine:
                 self._expression.step(state, self._metabolism_dt)
                 state.time += self._metabolism_dt
 
-            self._growth.step(state, self._expression_dt)
+            divided = self._growth.step(state, self._expression_dt)
+
+            # Post-division: apply mutations and epigenetics
+            if divided and self._mutation is not None:
+                self._mutation.apply_division_mutations(state, self.spec.genes)
+
+            if self._epigenetics is not None:
+                self._epigenetics.step(state, self.spec.genes)
 
             if state.time >= next_record_time:
                 records.append(SimulationRecord(state.time, state.snapshot()))
@@ -126,6 +146,8 @@ class SimulationEngine:
                 "numGenes": len(self.spec.genes),
                 "numReactions": len(self.spec.reactions),
                 "numMetabolites": len(self.spec.metabolites),
+                "stochastic": self.spec.simulation_parameters.stochastic,
+                "seed": self.spec.simulation_parameters.seed,
                 **({"knockouts": sorted(self.knockouts)} if self.knockouts else {}),
             },
             "timeSeries": [r.to_dict() for r in records],

@@ -172,7 +172,10 @@ export function ResearchSidebar() {
                 <button
                   className="queue-analyze-btn"
                   disabled={batchActive || geneAnalysisStatus === "running"}
-                  onClick={() => researchSingleGene(item.locus_tag)}
+                  onClick={() => {
+                    handleClickGene(item.locus_tag);
+                    researchSingleGene(item.locus_tag);
+                  }}
                 >
                   {isRunning ? "..." : "Analyze"}
                 </button>

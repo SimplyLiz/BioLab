@@ -94,8 +94,9 @@ async def synthesize(
 ) -> str:
     """Send a prompt to the configured LLM provider and return the response.
 
-    Auto-detects provider based on available API keys if the configured
-    provider's key is missing.
+    Provider selection:
+    - If ollama is reachable, use it (free, local, fast for routine tasks)
+    - Otherwise fall back to configured cloud provider
     """
     provider = _resolve_provider()
     if provider == "anthropic":
@@ -108,11 +109,23 @@ async def synthesize(
         raise ValueError(f"No LLM provider available (set ANTHROPIC_API_KEY or OPENAI_API_KEY)")
 
 
+def _ollama_available() -> bool:
+    """Quick check if ollama is responding."""
+    try:
+        resp = httpx.get(f"{config.llm.ollama_url}/api/tags", timeout=2.0)
+        return resp.status_code == 200
+    except Exception:
+        return False
+
+
 def _resolve_provider() -> str:
-    """Pick the best available provider based on config + available keys."""
+    """Pick the best available provider based on config + available keys.
+
+    Strategy: prefer ollama when available (free, local), fall back to cloud.
+    """
     preferred = config.llm.provider.lower()
 
-    # If the preferred provider has a key, use it
+    # Explicit preference is always honored
     if preferred == "anthropic" and config.llm.anthropic_api_key:
         return "anthropic"
     if preferred == "openai" and config.llm.openai_api_key:
@@ -120,7 +133,11 @@ def _resolve_provider() -> str:
     if preferred == "ollama":
         return "ollama"
 
-    # Fallback: use whichever key is available
+    # If ollama is running locally, prefer it (free)
+    if _ollama_available():
+        return "ollama"
+
+    # Fallback: use whichever cloud key is available
     if config.llm.anthropic_api_key:
         return "anthropic"
     if config.llm.openai_api_key:
@@ -190,6 +207,24 @@ def extract_category(response: str) -> str:
 # --- Provider implementations ---
 
 
+def _get_ollama_model() -> str:
+    """Query ollama for installed models and return the first one."""
+    try:
+        resp = httpx.get(f"{config.llm.ollama_url}/api/tags", timeout=2.0)
+        if resp.status_code == 200:
+            models = resp.json().get("models", [])
+            if models:
+                return models[0].get("name", "")
+    except Exception:
+        pass
+    return ""
+
+
+def _is_cloud_model(name: str) -> bool:
+    """Check if a model name belongs to a cloud provider, not ollama."""
+    return any(tok in name for tok in ("claude", "gpt", "o1-", "o3-"))
+
+
 def _model_for_provider(provider: str) -> str:
     """Return the model to use, applying sensible defaults per provider.
 
@@ -198,11 +233,16 @@ def _model_for_provider(provider: str) -> str:
     """
     m = config.llm.model
     if provider == "anthropic":
-        # Already an Anthropic model, or use default
         return m if "claude" in m else "claude-sonnet-4-5-20250929"
     elif provider == "openai":
         return m if "gpt" in m or "o1" in m or "o3" in m else "gpt-4o"
-    return m  # ollama — user picks the model
+    elif provider == "ollama":
+        if _is_cloud_model(m):
+            discovered = _get_ollama_model()
+            logger.info(f"Ollama auto-selected model: {discovered or 'llama3 (fallback)'}")
+            return discovered or "llama3"
+        return m
+    return m
 
 
 async def _anthropic(

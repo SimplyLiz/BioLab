@@ -33,8 +33,9 @@ KM_AA = 0.2
 class GeneExpressionModule:
     """Gene expression module with resource-coupled transcription/translation."""
 
-    def __init__(self, genes: list[CellSpecGene]):
+    def __init__(self, genes: list[CellSpecGene], stochastic: bool = False):
         self._genes = genes
+        self._stochastic = stochastic
 
     def step(self, state: CellState, dt: float) -> None:
         """Execute one gene expression timestep."""
@@ -66,12 +67,20 @@ class GeneExpressionModule:
 
             gene_rate = gene.expression_rate if gene.expression_rate is not None else 1.0
 
-            eff_txn_rate = BASE_TRANSCRIPTION_RATE * txn_resource * gene_rate
-            eff_tln_rate = BASE_TRANSLATION_RATE * tln_resource * gene_rate
+            # Apply expression modifier and methylation penalty
+            modifier = state.gene_expression_modifiers[i]
+            methylation_penalty = 1.0 - state.methylation[i] * 0.8
+            effective_modifier = modifier * methylation_penalty
+
+            eff_txn_rate = BASE_TRANSCRIPTION_RATE * txn_resource * gene_rate * effective_modifier
+            eff_tln_rate = BASE_TRANSLATION_RATE * tln_resource * gene_rate * effective_modifier
 
             # Transcription
             mrna = state.mrna_counts[i]
-            new_mrna = eff_txn_rate * dt
+            if self._stochastic:
+                new_mrna = float(state.rng.poisson(max(0.0, eff_txn_rate * dt)))
+            else:
+                new_mrna = eff_txn_rate * dt
             degraded_mrna = MRNA_DEGRADATION_RATE * mrna * dt
             state.mrna_counts[i] = max(0.0, mrna + new_mrna - degraded_mrna)
 
@@ -83,7 +92,10 @@ class GeneExpressionModule:
 
             # Translation
             protein = state.protein_counts[i]
-            new_protein = eff_tln_rate * state.mrna_counts[i] * dt
+            if self._stochastic:
+                new_protein = float(state.rng.poisson(max(0.0, eff_tln_rate * state.mrna_counts[i] * dt)))
+            else:
+                new_protein = eff_tln_rate * state.mrna_counts[i] * dt
             degraded_protein = PROTEIN_DEGRADATION_RATE * protein * dt
             state.protein_counts[i] = max(0.0, protein + new_protein - degraded_protein)
 

@@ -31,6 +31,10 @@ def _register_lazy():
     app.add_typer(validate_app, name="validate", help="Validation and quality checks")
     app.command(name="init")(init_cmd)
 
+    from biolab.cellforge.cli.main import app as cellforge_app
+
+    app.add_typer(cellforge_app, name="cellforge", help="CellForge whole-cell simulation engine")
+
 
 _register_lazy()
 
