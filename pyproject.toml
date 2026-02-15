@@ -28,6 +28,12 @@ pipelines = ["dagster>=1.7", "dagster-webserver>=1.7"]
 llm = ["openai>=1.0"]
 ml = ["torch>=2.0", "transformers>=4.30"]
 validation = ["libroadrunner>=2.4", "matplotlib>=3.7", "pandas>=2.0"]
+dashboard = [
+    "streamlit>=1.30",
+    "pycirclize>=1.0",
+    "plotly>=5.0",
+    "streamlit-molstar>=0.8",
+]
 dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.24",
@@ -48,6 +54,9 @@ packages = ["src/biolab"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+
+[tool.dagster]
+module_name = "biolab.pipelines.definitions"
 
 [tool.ruff]
 line-length = 100

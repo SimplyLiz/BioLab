@@ -353,6 +353,13 @@ async def collect_evidence_for_gene(
     run_string: bool = True,
     run_uniprot: bool = True,
     run_literature: bool = True,
+    run_esmfold: bool = False,
+    run_alphafold: bool = False,
+    run_foldseek: bool = False,
+    run_hhpred: bool = False,
+    run_synwiki: bool = False,
+    run_eggnog: bool = False,
+    run_europepmc: bool = False,
 ) -> list[dict[str, Any]]:
     """Collect evidence from all available sources for a single gene.
 
@@ -371,12 +378,57 @@ async def collect_evidence_for_gene(
             search_literature(http, gene_name, product, locus_tag)
         ))
 
+    # DNASyn evidence sources
+    if run_esmfold and protein_seq:
+        from biolab.contrib.dnasyn.sources.esmfold import search_esmfold
+        tasks.append(asyncio.create_task(search_esmfold(http, protein_seq)))
+    if run_hhpred and protein_seq:
+        from biolab.contrib.dnasyn.sources.hhpred import search_hhpred
+        tasks.append(asyncio.create_task(search_hhpred(http, protein_seq)))
+    if run_synwiki and locus_tag:
+        from biolab.contrib.dnasyn.sources.synwiki import search_synwiki
+        tasks.append(asyncio.create_task(search_synwiki(http, locus_tag)))
+    if run_eggnog and protein_seq:
+        from biolab.contrib.dnasyn.sources.eggnog_online import search_eggnog_online
+        tasks.append(asyncio.create_task(search_eggnog_online(http, protein_seq)))
+    if run_europepmc:
+        from biolab.contrib.dnasyn.sources.europepmc import search_europepmc
+        tasks.append(asyncio.create_task(
+            search_europepmc(http, gene_name, product, locus_tag)
+        ))
+
     results = []
     if tasks:
         done = await asyncio.gather(*tasks, return_exceptions=True)
         for result in done:
             if isinstance(result, dict) and _has_content(result):
                 results.append(result)
+
+    # Foldseek depends on ESMFold output — run sequentially if both requested
+    if run_foldseek:
+        pdb_text = None
+        for r in results:
+            if r.get("source") == "esmfold" and r.get("pdb_text"):
+                pdb_text = r["pdb_text"]
+                break
+        if pdb_text:
+            from biolab.contrib.dnasyn.sources.foldseek import search_foldseek
+            foldseek_result = await search_foldseek(http, pdb_text)
+            if _has_content(foldseek_result):
+                results.append(foldseek_result)
+
+    # AlphaFold needs an accession from UniProt results
+    if run_alphafold:
+        accession = None
+        for r in results:
+            if r.get("source") == "uniprot" and r.get("accession"):
+                accession = r["accession"]
+                break
+        if accession:
+            from biolab.contrib.dnasyn.sources.alphafold import search_alphafold
+            af_result = await search_alphafold(http, accession)
+            if _has_content(af_result):
+                results.append(af_result)
 
     return results
 

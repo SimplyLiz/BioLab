@@ -71,7 +71,10 @@ class ToolsConfig(BaseModel):
     hhblits_db_path: str = ""
     eggnog_db_path: str = ""
     prost_db_path: str = ""
+    pfam_db_path: str = ""
+    proteomes_dir: str = ""
     structure_dir: str = "data/structures"
+    hf_token: str = ""
 
 
 class AppConfig(BaseModel):
@@ -128,7 +131,10 @@ def _build_config() -> AppConfig:
             hhblits_db_path=os.environ.get("HHBLITS_DB_PATH", ""),
             eggnog_db_path=os.environ.get("EGGNOG_DB_PATH", ""),
             prost_db_path=os.environ.get("PROST_DB_PATH", ""),
+            pfam_db_path=os.environ.get("PFAM_DB_PATH", ""),
+            proteomes_dir=os.environ.get("PROTEOMES_DIR", ""),
             structure_dir=os.environ.get("STRUCTURE_DIR", "data/structures"),
+            hf_token=os.environ.get("HF_TOKEN", ""),
         ),
         debug=os.environ.get("DEBUG", "").lower() in ("1", "true", "yes"),
     )
@@ -204,6 +210,18 @@ class _SettingsCompat:
     @property
     def structure_dir(self) -> str:
         return config.tools.structure_dir
+
+    @property
+    def hf_token(self) -> str:
+        return config.tools.hf_token
+
+    @property
+    def pfam_db_path(self) -> str:
+        return config.tools.pfam_db_path
+
+    @property
+    def proteomes_dir(self) -> str:
+        return config.tools.proteomes_dir
 
 
 settings = _SettingsCompat()

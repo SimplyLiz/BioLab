@@ -15,8 +15,9 @@ from biolab.services import evidence_service, gene_service, hypothesis_service
 
 logger = logging.getLogger(__name__)
 
-# Pipeline evidence source → EvidenceType mapping
-SOURCE_TO_EVIDENCE_TYPE: dict[str, EvidenceType] = {
+# Core pipeline evidence source → EvidenceType mapping.
+# Contrib sources (dnasyn, etc.) are registered via the plugin registry.
+_CORE_SOURCE_TO_EVIDENCE_TYPE: dict[str, EvidenceType] = {
     "protein_features": EvidenceType.COMPUTATIONAL,
     "cdd": EvidenceType.STRUCTURE,
     "ncbi_blast": EvidenceType.HOMOLOGY,
@@ -25,6 +26,20 @@ SOURCE_TO_EVIDENCE_TYPE: dict[str, EvidenceType] = {
     "uniprot": EvidenceType.LITERATURE,
     "literature": EvidenceType.LITERATURE,
 }
+
+
+def get_source_evidence_type(source: str) -> EvidenceType:
+    """Look up evidence type for a source, checking core then registry."""
+    ev_type = _CORE_SOURCE_TO_EVIDENCE_TYPE.get(source)
+    if ev_type is not None:
+        return ev_type
+    # Fall through to plugin registry
+    from biolab.registry import get_evidence_type_map
+    return get_evidence_type_map().get(source, EvidenceType.COMPUTATIONAL)
+
+
+# Backwards-compatible alias used by _persist_single_prediction
+SOURCE_TO_EVIDENCE_TYPE = _CORE_SOURCE_TO_EVIDENCE_TYPE
 
 
 def persist_event(db: Session, stage: str, data: dict) -> None:
@@ -108,7 +123,7 @@ def _persist_single_prediction(db: Session, pred: dict) -> None:
 
     for ev_data in evidence_entries:
         source = ev_data.get("source", "")
-        ev_type = SOURCE_TO_EVIDENCE_TYPE.get(source, EvidenceType.COMPUTATIONAL)
+        ev_type = get_source_evidence_type(source)
 
         ev = evidence_service.add_evidence(
             db,
