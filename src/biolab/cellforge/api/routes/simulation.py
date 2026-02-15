@@ -86,7 +86,7 @@ async def start_simulation(simulation_id: str) -> dict[str, str]:
 
     async def _run_sim() -> None:
         try:
-            loop = asyncio.get_event_loop()
+            loop = asyncio.get_running_loop()
             await loop.run_in_executor(None, sim.run)
             entry["status"] = "completed"
         except Exception:

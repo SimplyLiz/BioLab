@@ -7,6 +7,7 @@ Rate limit: 3 req/s without API key, 10 req/s with.
 from __future__ import annotations
 
 import asyncio
+import time
 import xml.etree.ElementTree as ET
 from typing import Any
 
@@ -21,11 +22,11 @@ _last_request = 0.0
 
 async def _throttle():
     global _last_request
-    now = asyncio.get_event_loop().time()
+    now = time.monotonic()
     wait = _THROTTLE - (now - _last_request)
     if wait > 0:
         await asyncio.sleep(wait)
-    _last_request = asyncio.get_event_loop().time()
+    _last_request = time.monotonic()
 
 
 def _params(**kwargs) -> dict:

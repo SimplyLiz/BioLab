@@ -7,6 +7,7 @@ Rate limit: 15 req/s, 55k req/hour.
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import Any
 
 import httpx
@@ -21,11 +22,11 @@ _HEADERS = {"Content-Type": "application/json", "Accept": "application/json"}
 
 async def _throttle():
     global _last_request
-    now = asyncio.get_event_loop().time()
+    now = time.monotonic()
     wait = _THROTTLE - (now - _last_request)
     if wait > 0:
         await asyncio.sleep(wait)
-    _last_request = asyncio.get_event_loop().time()
+    _last_request = time.monotonic()
 
 
 # ---------------------------------------------------------------------------

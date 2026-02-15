@@ -2,6 +2,8 @@
 """Launch BioLab backend + frontend in one shot. Ctrl-C kills both."""
 
 import os
+import platform
+import shutil
 import signal
 import subprocess
 import sys
@@ -9,7 +11,14 @@ import time
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 FRONTEND_DIR = os.path.join(ROOT, "frontend")
-VENV_PYTHON = os.path.join(ROOT, ".venv", "bin", "python")
+
+IS_WINDOWS = platform.system() == "Windows"
+
+# Resolve venv python — Scripts/python.exe on Windows, bin/python elsewhere
+if IS_WINDOWS:
+    VENV_PYTHON = os.path.join(ROOT, ".venv", "Scripts", "python.exe")
+else:
+    VENV_PYTHON = os.path.join(ROOT, ".venv", "bin", "python")
 
 BACKEND_PORT = int(os.environ.get("BIOLAB_BACKEND_PORT", "8000"))
 FRONTEND_PORT = int(os.environ.get("BIOLAB_FRONTEND_PORT", "5173"))
@@ -20,11 +29,24 @@ procs: list[subprocess.Popen] = []
 def kill_port(port: int) -> None:
     """Kill any process currently holding a port."""
     try:
-        out = subprocess.check_output(["lsof", "-ti", f":{port}"], text=True).strip()
-        for pid in out.splitlines():
-            os.kill(int(pid), signal.SIGKILL)
-        time.sleep(0.5)
-    except (subprocess.CalledProcessError, ValueError):
+        if IS_WINDOWS:
+            out = subprocess.check_output(
+                ["netstat", "-ano"], text=True, stderr=subprocess.DEVNULL,
+            )
+            for line in out.splitlines():
+                if f":{port}" in line and "LISTENING" in line:
+                    pid = line.strip().split()[-1]
+                    subprocess.run(
+                        ["taskkill", "/F", "/PID", pid],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    )
+            time.sleep(0.5)
+        else:
+            out = subprocess.check_output(["lsof", "-ti", f":{port}"], text=True).strip()
+            for pid in out.splitlines():
+                os.kill(int(pid), signal.SIGKILL)
+            time.sleep(0.5)
+    except (subprocess.CalledProcessError, ValueError, OSError):
         pass
 
 
@@ -46,14 +68,14 @@ def shutdown(*_: object) -> None:
 
 def main() -> None:
     signal.signal(signal.SIGINT, shutdown)
-    signal.signal(signal.SIGTERM, shutdown)
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, shutdown)
 
     # Free ports
     kill_port(BACKEND_PORT)
     kill_port(FRONTEND_PORT)
 
     # Backend — uvicorn with app factory
-    # Use venv python if available, otherwise fall back to current interpreter
     python = VENV_PYTHON if os.path.exists(VENV_PYTHON) else sys.executable
     print(f"\033[36m[BioLab]\033[0m Starting backend on :{BACKEND_PORT}")
     backend = subprocess.Popen(
@@ -66,10 +88,11 @@ def main() -> None:
     )
     procs.append(backend)
 
-    # Frontend
+    # Frontend — resolve npm executable (npm.cmd on Windows)
+    npm = shutil.which("npm") or ("npm.cmd" if IS_WINDOWS else "npm")
     print(f"\033[32m[BioLab]\033[0m Starting frontend on :{FRONTEND_PORT}")
     frontend = subprocess.Popen(
-        ["npm", "run", "dev", "--", "--port", str(FRONTEND_PORT)],
+        [npm, "run", "dev", "--", "--port", str(FRONTEND_PORT)],
         cwd=FRONTEND_DIR,
     )
     procs.append(frontend)
