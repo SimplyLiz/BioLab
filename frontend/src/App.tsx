@@ -12,10 +12,6 @@ import { GeneAnalysisPage } from "./pages/GeneAnalysisPage";
 import { CellForgePage } from "./pages/CellForgePage";
 
 function RedirectToLastGenome() {
-  const lastId = localStorage.getItem("biolab_last_genome");
-  if (lastId) {
-    return <Navigate to={`/g/${lastId}`} replace />;
-  }
   return <Navigate to="/genomes" replace />;
 }
 

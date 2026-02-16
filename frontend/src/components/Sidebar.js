@@ -1,6 +1,8 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+import { useEffect, useCallback } from "react";
 import { NavLink, useParams } from "react-router-dom";
 import { useGeneStore } from "../store";
+const API = `${location.protocol}//${location.host}/api/v1`;
 const NAV_ITEMS = [
     {
         path: "",
@@ -36,8 +38,23 @@ const NAV_ITEMS = [
 export function Sidebar() {
     const { genomeId } = useParams();
     const genomes = useGeneStore((s) => s.genomes);
+    const setGenomes = useGeneStore((s) => s.setGenomes);
     const activeGenomeId = useGeneStore((s) => s.activeGenomeId);
+    const fetchGenomes = useCallback(async () => {
+        try {
+            const res = await fetch(`${API}/genomes`);
+            if (res.ok) {
+                const data = await res.json();
+                setGenomes(data);
+            }
+        }
+        catch { /* silent */ }
+    }, [setGenomes]);
+    useEffect(() => {
+        if (genomes.length === 0)
+            fetchGenomes();
+    }, [genomes.length, fetchGenomes]);
     const basePath = genomeId ? `/g/${genomeId}` : activeGenomeId ? `/g/${activeGenomeId}` : "";
     return (_jsxs("nav", { className: "sidebar", children: [_jsx("div", { className: "sidebar-logo", children: _jsxs(NavLink, { to: "/", className: "sidebar-logo-link", children: [_jsx("span", { className: "logo-gene", children: "G" }), _jsx("span", { className: "logo-life", children: "L" })] }) }), _jsx("div", { className: "sidebar-nav", children: basePath &&
-                    NAV_ITEMS.map((item) => (_jsxs(NavLink, { to: `${basePath}${item.path}`, end: item.path === "", className: ({ isActive }) => `sidebar-item ${isActive ? "sidebar-item-active" : ""}`, title: item.label, children: [_jsx("span", { className: "sidebar-icon", children: item.icon }), _jsx("span", { className: "sidebar-label", children: item.label })] }, item.path))) }), _jsx("div", { className: "sidebar-footer", children: genomes.length > 0 && (_jsxs(NavLink, { to: "/genomes", className: "sidebar-item sidebar-genome-picker", title: "Switch Genome", children: [_jsx("span", { className: "sidebar-icon", children: _jsxs("svg", { width: "20", height: "20", viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: "1.5", children: [_jsx("path", { d: "M3 7l7-5 7 5-7 5z" }), _jsx("path", { d: "M3 13l7 5 7-5" }), _jsx("path", { d: "M3 10l7 5 7-5" })] }) }), _jsx("span", { className: "sidebar-label", children: "Genomes" })] })) })] }));
+                    NAV_ITEMS.map((item) => (_jsxs(NavLink, { to: `${basePath}${item.path}`, end: item.path === "", className: ({ isActive }) => `sidebar-item ${isActive ? "sidebar-item-active" : ""}`, title: item.label, children: [_jsx("span", { className: "sidebar-icon", children: item.icon }), _jsx("span", { className: "sidebar-label", children: item.label })] }, item.path))) }), _jsx("div", { className: "sidebar-footer", children: _jsxs(NavLink, { to: "/genomes", className: "sidebar-item sidebar-genome-picker", title: "Switch Genome", children: [_jsx("span", { className: "sidebar-icon", children: _jsxs("svg", { width: "20", height: "20", viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", strokeWidth: "1.5", children: [_jsx("path", { d: "M3 7l7-5 7 5-7 5z" }), _jsx("path", { d: "M3 13l7 5 7-5" }), _jsx("path", { d: "M3 10l7 5 7-5" })] }) }), _jsx("span", { className: "sidebar-label", children: "Genomes" })] }) })] }));
 }

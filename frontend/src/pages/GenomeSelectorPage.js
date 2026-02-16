@@ -14,15 +14,6 @@ export function GenomeSelectorPage() {
     useEffect(() => {
         fetchGenomes();
     }, [fetchGenomes]);
-    // If only one genome and coming from /, auto-redirect
-    useEffect(() => {
-        if (genomes.length === 1) {
-            const lastId = localStorage.getItem("biolab_last_genome");
-            if (lastId) {
-                navigate(`/g/${lastId}`, { replace: true });
-            }
-        }
-    }, [genomes, navigate]);
     const handleSearch = useCallback((query) => {
         setSearchQuery(query);
         setError(null);
